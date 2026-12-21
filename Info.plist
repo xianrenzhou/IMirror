@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>IMirror</string>
+	<key>CFBundleExecutable</key>
+	<string>IMirror</string>
+	<key>CFBundleIconFile</key>
+	<string>Mirror</string>
+	<key>CFBundleIdentifier</key>
+	<string>dev.localfirst.iPadMirror</string>
+	<key>CFBundleName</key>
+	<string>IMirror</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>4.1.2</string>
+	<key>CFBundleVersion</key>
+	<string>47</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>27.0</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_remotepairing._tcp</string>
+		<string>_apple-mobdev2._tcp</string>
+	</array>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 xianrenzhou · IMirror (MIT) · Includes code from ipb (MIT)</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>通过局域网查找你指定的已配对的 iPhone 和 iPad，用于无线镜像。</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+</dict>
+</plist>

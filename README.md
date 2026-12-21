@@ -1,0 +1,50 @@
+# IMirror
+
+在 Mac 上用鼠标、触控板和键盘操作 iPhone 与 iPad。可以用 USB 或同一局域网连接同一台设备，也可以给不同设备各开一个窗口。移动设备上无需安装配套 App。
+
+[使用指南与快捷键](docs/USAGE.md) · [架构与测试](docs/ARCHITECTURE.md) · [音频实验记录](docs/AUDIO_ROUTING.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+
+## 使用条件
+
+- Apple 芯片 Mac，macOS 27 或更高版本。需要完整的 Xcode 及其设备开发组件。
+- iPhone 或 iPad 需要完成开发者配对、开启开发者模式，并支持 CoreDevice 镜像和输入服务。
+- 实测环境为 macOS 27.2、Xcode 27.3、iOS 27.2.1 和 iPadOS 27.3。其他版本的兼容性取决于系统提供的私有接口。
+
+## 本地构建
+
+在包含 `build.sh` 的目录运行。脚本默认使用 `/Applications/Xcode.app/Contents/Developer`，其他路径可通过 `DEVELOPER_DIR` 指定。
+
+```sh
+./test.sh
+./build.sh
+open build/IMirror.app
+```
+
+普通构建和测试默认只向工程中的 `build/` 输出。可用 `IMIRROR_BUILD_DIR` 指定其他目录。默认测试无需连接真机。可选的 `./test.sh --connected` 检查已配对设备和隧道，`./test.sh --audio-output` 在 Mac 上播放全零采样验证音频队列。
+
+要安装到 `/Applications/IMirror.app`，请关闭所有镜像窗口后运行 `./build.sh --install`。更新时脚本会检查原应用的标识和签名，保留现有设置，并打印旧版临时备份位置。应用使用本机临时签名，未经公证。
+
+## 第一次连接
+
+1. 解锁设备，用 USB 接到 Mac，在设备上确认信任并完成[开发者配对](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub/)。
+2. 打开 IMirror。只有一台设备就绪时会自动连接，按住 Option 启动可打开设备列表。按 ⇧⌘D 切换设备，按 ⌘N 新开窗口。
+3. 要切到无线，请先开启无线调试，让设备与 Mac 连接同一局域网。等镜像出现几秒，再拔掉 USB 线。原隧道可用时沿用当前流，否则会重连。
+4. 在「控制 → 视频码率」选择 2 至 60 Mbps 的档位。按 ⇧⌘P 查看实时帧率和码率。切换档位会短暂重连。
+
+设备地址和窗口偏好保存在 Mac 上。主动复制、粘贴及部分 iPhone 输入会使用剪贴板。敏感信息请直接在设备上输入。锁定设备后需由本人解锁。
+
+## 代码结构
+
+| 目录 | 内容 |
+| --- | --- |
+| [Sources](Sources) | Swift 应用入口、设备列表、连接监控、会话调度和输入服务 |
+| [Engine](Engine) | Objective-C 与 C 实现的音视频、窗口、输入队列及设备控制 |
+| [Interfaces](Interfaces) | 编译时使用的 Swift 接口声明，具体实现由本机框架提供 |
+| [Tools](Tools) | 编译选项、图标绘制和独立诊断工具 |
+| [Tests](Tests) | 连接、输入、布局、传输和媒体回归测试 |
+
+## 许可与致谢
+
+IMirror 的原创部分由 **xianrenzhou** 以 [MIT 许可证](LICENSE) 发布。镜像引擎改写自 [ipb 0.6.0](https://github.com/ipbtools/ipb/tree/8c227a10710dad479852aa0203de729fed57471b)，感谢 Borealin 和 ipbtools 贡献者。分发时请同时保留 [ipb 原始许可](Engine/LICENSE-ipb)。
+
+IMirror 是独立项目，与 Apple Inc. 无隶属关系。应用依赖 CoreDevice、UniversalHID、RemoteXPC 等私有接口，系统升级可能导致功能失效。工程不附带 Apple 框架、Device Hub 或 Xcode。项目许可不涵盖这些组件或第三方商标。
