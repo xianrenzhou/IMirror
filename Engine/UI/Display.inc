@@ -84,7 +84,7 @@ static void saveScreenshot(void){
                 [[NSFileManager defaultManager] createDirectoryAtURL:directory withIntermediateDirectories:YES attributes:nil error:&error] &&
                 [png writeToURL:destination options:NSDataWritingAtomic error:&error];
             dispatch_async(dispatch_get_main_queue(),^{
-                mirrorNotice(saved?@"camera.fill":@"exclamationmark.triangle",saved?@"截屏已保存到「图片」":@"截屏保存失败");
+                mirrorNotice(saved?@"camera.fill":@"exclamationmark.triangle",saved?MirrorText(@"Screenshot saved to Pictures"):MirrorText(@"Couldn’t save screenshot"));
             });
         } @catch(NSException *exception){ LOGE("screenshot failed"); }
         @finally { CVPixelBufferRelease(frame); atomic_store(&mirror.display.saving,false); }
@@ -169,7 +169,7 @@ static void displayReadMissed(double started,BOOL missing){
         return;
     }
     if(health->misses==2 && !health->liveInput && !deviceNeedsAttention())
-        mirrorNotice(@"arrow.triangle.2.circlepath",@"正在恢复设备控制");
+        mirrorNotice(@"arrow.triangle.2.circlepath",MirrorText(@"Restoring device control…"));
     mirror.device.metadataBusy=YES;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,mirrorControlRetryMS(*health)*NSEC_PER_MSEC),
                    dispatch_get_main_queue(),^{

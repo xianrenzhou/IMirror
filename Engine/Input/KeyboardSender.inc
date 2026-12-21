@@ -21,7 +21,7 @@ static void publishClipboard(Event event,NSString *text,NSString *error,BOOL unc
     if(event.keyboardEpoch!=atomic_load(&mirror.input.keyboardEpoch)) return;
     if(unchanged){
         NSBeep();
-        mirrorNotice(@"clipboard",event.kind==CutText?@"未剪切文本":@"未复制文本");
+        mirrorNotice(@"clipboard",event.kind==CutText?MirrorText(@"Couldn’t cut text"):MirrorText(@"Couldn’t copy text"));
         return;
     }
     if(error){ fail(MirrorControlFailed,error); return; }
@@ -29,7 +29,7 @@ static void publishClipboard(Event event,NSString *text,NSString *error,BOOL unc
     if(board.changeCount!=event.hostClipboardCount){
         // Universal Clipboard can already have installed exactly this text.
         if(!text || ![[board stringForType:NSPasteboardTypeString] isEqualToString:text]){
-            mirrorNotice(@"clipboard",@"Mac 剪贴板有新内容，已保留");
+            mirrorNotice(@"clipboard",MirrorText(@"Kept newer text on the Mac clipboard"));
             return;
         }
     }else{
@@ -40,7 +40,7 @@ static void publishClipboard(Event event,NSString *text,NSString *error,BOOL unc
             return;
         }
     }
-    mirrorNotice(event.kind==CutText?@"scissors":@"doc.on.doc",event.kind==CutText?@"已剪切到 Mac":@"已复制到 Mac");
+    mirrorNotice(event.kind==CutText?@"scissors":@"doc.on.doc",event.kind==CutText?MirrorText(@"Cut to Mac"):MirrorText(@"Copied to Mac"));
 }
 
 static void copyClipboardResult(Event event,int64_t before){
@@ -149,7 +149,7 @@ static void beginKeyboard(Event event,NSData *text){
         if(admitted) transferClipboard(event,payload);
         else{
             NSBeep();
-            mirrorNotice(@"clipboard",@"剪贴板没有可粘贴的文本（上限 2 MiB）");
+            mirrorNotice(@"clipboard",MirrorText(@"No text to paste (2 MiB limit)"));
             finishKey();
         }
     });

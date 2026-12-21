@@ -1,5 +1,5 @@
 #pragma once
-#import <Foundation/Foundation.h>
+#import "../Localization.h"
 
 // UI labels are not routing keys.
 typedef NS_ENUM(int32_t, MirrorTransport) {
@@ -8,8 +8,8 @@ typedef NS_ENUM(int32_t, MirrorTransport) {
 static inline NSString * _Nonnull mirrorTransportLabel(MirrorTransport route){
     switch(route){
         case MirrorTransportWired: return @"USB";
-        case MirrorTransportNetwork: return @"无线";
-        default: return @"等待连接";
+        case MirrorTransportNetwork: return MirrorText(@"Wi-Fi");
+        default: return MirrorText(@"Connecting");
     }
 }
 static inline BOOL mirrorKnownTransport(MirrorTransport route){

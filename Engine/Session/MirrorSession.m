@@ -196,7 +196,7 @@ static int runMirror(MirrorInitialDisplay *initial,const char *utun,const char *
     refreshSessionControls(displayResult,lock);
     if(mirror.route.mbps && mirrorNegotiatedMbps()!=mirror.route.mbps && !deviceNeedsAttention()){
         NSString *note=mirrorNegotiatedMbps() ?
-            [NSString stringWithFormat:@"设备已协商至 %d Mbps",mirrorNegotiatedMbps()] : @"设备未确认所选码率";
+            [NSString stringWithFormat:MirrorText(@"Device selected %d Mbps"),mirrorNegotiatedMbps()] : MirrorText(@"The device didn’t confirm the bitrate");
         mirrorNotice(@"speedometer",note);
     }
     dispatch_source_set_timer(mirror.watchdog,DISPATCH_TIME_FOREVER,DISPATCH_TIME_FOREVER,0);

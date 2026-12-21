@@ -4,11 +4,11 @@ enum MirrorError: Error, LocalizedError {
     case missingService, discovery, tunnel, reservation, newWindow
     var errorDescription: String? {
         switch self {
-        case .missingService: return "此 Mac 缺少 CoreDevice。请使用 Xcode 27 完成开发者组件安装。"
-        case .discovery: return "无法读取设备列表，请检查 Apple CoreDevice 服务和设备连接。"
-        case .reservation: return "无法确认这台设备的镜像窗口。请稍后重新选择设备。"
-        case .newWindow: return "无法打开新窗口。请确认应用仍在原位置，然后重试。"
-        case .tunnel: return "请解锁目标设备，确认两台设备连接同一 Wi‑Fi，或用 USB 连接后重试。"
+        case .missingService: return MirrorText("CoreDevice is missing. Install the device support components in Xcode 27.")
+        case .discovery: return MirrorText("Couldn’t list devices. Check Apple CoreDevice and the device connection.")
+        case .reservation: return MirrorText("Couldn’t identify this device’s window. Try selecting the device again.")
+        case .newWindow: return MirrorText("Couldn’t open a new window. Check that IMirror is still in its original location and try again.")
+        case .tunnel: return MirrorText("Unlock the device and connect it to the same Wi-Fi network as this Mac, or connect over USB.")
         }
     }
 }

@@ -31,13 +31,13 @@ struct DeviceProfile: Identifiable, Equatable, Sendable {
     let issue: Issue?
 
     enum Issue: String, Sendable {
-        case offline = "未连接"
-        case unavailable = "未发现设备"
-        case unpaired = "需要配对"
-        case pairing = "正在配对"
-        case incompatible = "不支持控制"
-        case developer = "需开发者模式"
-        case unsupported = "请检查系统版本与连接"
+        case offline = "Disconnected"
+        case unavailable = "Not found"
+        case unpaired = "Pairing required"
+        case pairing = "Pairing…"
+        case incompatible = "Control unavailable"
+        case developer = "Developer Mode required"
+        case unsupported = "Check OS or connection"
     }
     var ready: Bool { issue == nil && address != nil }
 

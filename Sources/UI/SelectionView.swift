@@ -4,7 +4,7 @@ struct ReconnectView: View {
     var body: some View {
         VStack(spacing: 14) {
             ProgressView().controlSize(.small)
-            Text("正在切换连接…").font(.body.weight(.medium))
+            Text(MirrorText("Switching connections…")).font(.body.weight(.medium))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 28))
@@ -16,35 +16,35 @@ struct ReconnectView: View {
 struct SelectionView: View {
     @ObservedObject var model: DevicePicker
     private var title: String {
-        if model.launching { return "正在连接设备…" }
-        if model.error != nil { return "暂时无法打开镜像" }
-        if model.current != nil { return model.newWindow ? "在新窗口中镜像" : "切换设备" }
-        if model.launch.target != nil { return model.launch.isRecovery ? "正在重新连接…" : "正在查找设备…" }
-        if model.devices.isEmpty { return model.scanning ? "正在查找设备…" : "连接 iPhone 或 iPad" }
-        return model.devices.contains(where: \.ready) ? "选择设备" : "等待设备就绪"
+        if model.launching { return MirrorText("Connecting to Device…") }
+        if model.error != nil { return MirrorText("Can’t Start Mirroring") }
+        if model.current != nil { return model.newWindow ? MirrorText("Mirror in a New Window") : MirrorText("Switch Device") }
+        if model.launch.target != nil { return model.launch.isRecovery ? MirrorText("Reconnecting…") : MirrorText("Looking for Devices…") }
+        if model.devices.isEmpty { return model.scanning ? MirrorText("Looking for Devices…") : MirrorText("Connect an iPhone or iPad") }
+        return model.devices.contains(where: \.ready) ? MirrorText("Choose a Device") : MirrorText("Waiting for Device")
     }
     private var help: String {
         if let error = model.error { return error.localizedDescription }
         switch model.wirelessStatus {
-        case .searching(let name): return "正在通过已保存的地址查找「\(name)」…"
-        case .denied: return "请在 Mac「系统设置 → 隐私与安全性 → 本地网络」允许「\(MirrorApplicationName())」访问局域网。"
-        case .offNetwork: return "保存的地址不在当前局域网。请检查 Wi‑Fi，或更新无线地址。"
-        case .timedOut: return "请保持设备解锁，检查无线地址及 Mac 的本地网络权限。"
+        case .searching(let name): return String(format: MirrorText("Looking for “%@” at its saved address…"), name)
+        case .denied: return String(format: MirrorText("Allow %@ access in System Settings → Privacy & Security → Local Network."), MirrorApplicationName())
+        case .offNetwork: return MirrorText("The saved address is on another network. Check Wi-Fi or update the address.")
+        case .timedOut: return MirrorText("Keep the device unlocked. Check its Wi-Fi address and Local Network access on this Mac.")
         case nil: break
         }
         if model.current != nil {
-            if model.devices.count == 1 { return "连接另一台已配对的 iPhone 或 iPad，列表将自动刷新。" }
-            return model.newWindow ? "选择另一台设备，当前镜像会继续运行。" :
-                "点按设备切换镜像，或在新窗口中同时使用两台设备。"
+            if model.devices.count == 1 { return MirrorText("Connect another paired iPhone or iPad. This list updates automatically.") }
+            return model.newWindow ? MirrorText("Keep mirroring while you connect another device.") :
+                MirrorText("Switch devices or open a new window to use both at once.")
         }
-        if model.devices.contains(where: { $0.issue == .incompatible }) { return "当前 Mac 无法为标注「不支持控制」的设备建立镜像。" }
-        if model.devices.contains(where: { $0.issue == .developer }) { return "请在对应设备的「设置 → 隐私与安全性」中开启开发者模式。" }
-        if model.devices.contains(where: { $0.issue == .unpaired }) { return "新设备需先用 USB 连接，信任这台 Mac 并完成开发者配对。" }
-        if model.devices.contains(where: \.ready) { return "选择要在这台 Mac 上镜像的 iPhone 或 iPad。" }
+        if model.devices.contains(where: { $0.issue == .incompatible }) { return MirrorText("This Mac can’t mirror devices marked “Control unavailable”.") }
+        if model.devices.contains(where: { $0.issue == .developer }) { return MirrorText("Enable Developer Mode in Settings → Privacy & Security on the device.") }
+        if model.devices.contains(where: { $0.issue == .unpaired }) { return MirrorText("Connect via USB, trust this Mac and complete developer pairing.") }
+        if model.devices.contains(where: \.ready) { return MirrorText("Select an iPhone or iPad to mirror on this Mac.") }
         if model.launch.target != nil || model.devices.contains(where: { $0.issue == .unavailable || $0.issue == .offline }) {
-            return "请解锁设备并连接同一 Wi‑Fi。若自动发现失败，可填写设备的无线地址。"
+            return MirrorText("Unlock the device and join the same Wi-Fi network. If discovery fails, enter its Wi-Fi address.")
         }
-        return "首次使用请解锁设备，通过 USB 信任这台 Mac，完成配对并开启开发者模式。"
+        return MirrorText("Unlock the device, connect via USB, trust this Mac, finish pairing and enable Developer Mode.")
     }
     private var isSearching: Bool {
         model.launching || (model.scanning && model.devices.isEmpty && model.error == nil)
@@ -80,16 +80,16 @@ struct SelectionView: View {
                 .overlay(RoundedRectangle(cornerRadius: 21).stroke(.primary.opacity(0.08), lineWidth: 0.5))
             }
             HStack(spacing: 10) {
-                Button(model.current == nil ? "关闭" : "取消") { model.cancel() }
+                Button(model.current == nil ? MirrorText("Close") : MirrorText("Cancel")) { model.cancel() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 if model.launch.target != nil {
-                    Button("选择其他设备") { model.chooseAnother() }
+                    Button(MirrorText("Choose Another Device")) { model.chooseAnother() }
                 }
                 Button {
                     model.search()
                 } label: {
-                    Label("重新查找", systemImage: "arrow.clockwise").labelStyle(.titleAndIcon)
+                    Label(MirrorText("Refresh"), systemImage: "arrow.clockwise").labelStyle(.titleAndIcon)
                 }
                 .disabled(model.scanning || model.launching)
                 .keyboardShortcut(.defaultAction)
@@ -121,12 +121,12 @@ private struct DeviceRow: View {
 
     @ViewBuilder private var status: some View {
         if active {
-            Label("镜像中 · " + profile.transport.label, systemImage: "checkmark.circle.fill")
+            Label(String(format: MirrorText("Mirroring · %@"), profile.transport.label), systemImage: "checkmark.circle.fill")
                 .foregroundStyle(Color.accentColor)
         } else if elsewhere {
-            Label("前往窗口", systemImage: "macwindow.on.rectangle").foregroundStyle(Color.accentColor)
+            Label(MirrorText("Show Window"), systemImage: "macwindow.on.rectangle").foregroundStyle(Color.accentColor)
         } else if let issue = profile.issue {
-            Text(issue.rawValue).foregroundStyle(.secondary)
+            Text(MirrorText(issue.rawValue)).foregroundStyle(.secondary)
         } else {
             Label(profile.transport.label, systemImage: profile.wired ? "cable.connector" : "wifi")
                 .foregroundStyle(.secondary)
@@ -168,19 +168,19 @@ private struct DeviceRow: View {
                 details
             }
             if model.current != nil && !model.newWindow && profile.ready && !active && !elsewhere {
-                Button("新窗口") { model.open(profile, separately: true) }
-                    .fixedSize().help("保留当前镜像，在新窗口中打开这台设备")
+                Button(MirrorText("New Window")) { model.open(profile, separately: true) }
+                    .fixedSize().help(MirrorText("Keep this mirror open and connect the other device in a new window"))
             }
             if profile.supportsWirelessHint && !active && !elsewhere {
                 Button { model.editWireless(profile) } label: {
                     if profile.ready {
                         Image(systemName: "info.circle").font(.body).frame(width: 22, height: 28)
                     } else {
-                        Text("无线地址").fixedSize()
+                        Text(MirrorText("Wi-Fi Address")).fixedSize()
                     }
                 }
-                .buttonStyle(.borderless).accessibilityLabel("无线地址")
-                .help("查看或更新设备的无线地址")
+                .buttonStyle(.borderless).accessibilityLabel(MirrorText("Wi-Fi Address"))
+                .help(MirrorText("View or update the device’s Wi-Fi address"))
             }
         }
         .padding(.horizontal, 12)
@@ -197,25 +197,25 @@ private struct WirelessEditor: View {
     private var ip: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("无线地址", systemImage: "wifi").font(.title2.bold())
-            Text("在「\(profile.listTitle(in: model.devices))」上打开「设置 → 无线局域网」，轻点当前网络旁的 ⓘ，查看 IPv4 地址。")
+            Label(MirrorText("Wi-Fi Address"), systemImage: "wifi").font(.title2.bold())
+            Text(String(format: MirrorText("On “%@”, go to Settings → Wi-Fi. Tap ⓘ next to the current network to find its IPv4 address."), profile.listTitle(in: model.devices)))
                 .fixedSize(horizontal: false, vertical: true)
-            TextField("设备的局域网 IPv4 地址", text: $address)
+            TextField(MirrorText("Device’s local IPv4 address"), text: $address)
                 .textFieldStyle(.roundedBorder).focused($focused).onAppear { focused = true }
             if !ip.isEmpty && WirelessRoute.find(ip) == nil {
-                Text("请输入与这台 Mac 同一网段的有效局域网地址。").foregroundStyle(.orange).font(.callout)
+                Text(MirrorText("Enter a valid local address on the same subnet as this Mac.")).foregroundStyle(.orange).font(.callout)
             } else {
-                Text("用 USB 镜像时会自动更新地址。地址只保存在这台 Mac。").foregroundStyle(.secondary).font(.callout)
+                Text(MirrorText("USB mirroring updates this address automatically. It stays on this Mac.")).foregroundStyle(.secondary).font(.callout)
             }
             HStack {
                 if WirelessDiscovery.hint(for: profile) != nil {
-                    Button("忘记地址") { model.finishEditing("") }
+                    Button(MirrorText("Forget Address")) { model.finishEditing("") }
                 }
                 Spacer()
-                Button("取消") { model.finishEditing() }.keyboardShortcut(.cancelAction)
-                Button(model.current == nil ? "保存并连接" : "保存") { model.finishEditing(ip) }
+                Button(MirrorText("Cancel")) { model.finishEditing() }.keyboardShortcut(.cancelAction)
+                Button(model.current == nil ? MirrorText("Save and Connect") : MirrorText("Save")) { model.finishEditing(ip) }
                     .disabled(WirelessRoute.find(ip) == nil).keyboardShortcut(.defaultAction)
             }
-        }.padding(24).frame(width: 400)
+        }.padding(24).frame(width: 432)
     }
 }

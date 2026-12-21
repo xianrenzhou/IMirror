@@ -129,8 +129,8 @@ static void checkFullScreenControls(MirrorView *view,MirrorBar *bar,NSMenu *cont
         assert(![window standardWindowButton:NSWindowCloseButton].hidden);
         assert(![window standardWindowButton:NSWindowZoomButton].hidden);
         assert(![view startsWindowDrag:mouseEvent(window,NSEventTypeLeftMouseDown,NSMakePoint(90,NSHeight(window.frame)-17))]);
-        assert([controls itemWithTitle:@"新窗口…"].target==view);
-        assert([controls itemWithTitle:@"视频码率"].submenu.numberOfItems>0);
+        assert([controls itemWithTitle:MirrorText(@"New Window…")].target==view);
+        assert([controls itemWithTitle:MirrorText(@"Video Bitrate")].submenu.numberOfItems>0);
     };
     checkNative();
     [delegate windowDidFailToEnterFullScreen:window];
@@ -239,7 +239,7 @@ static void checkBar(MirrorView *view,NSRect screen){
             if(button.action==@selector(showMore:)) more=YES;
             if(button.action!=@selector(performControl:)) continue;
             assert(button.target==view && button.tag>=0 && button.tag<MirrorCommandCount);
-            assert([button.accessibilityLabel isEqual:bindings[button.tag].title]);
+            assert([button.accessibilityLabel isEqual:MirrorText(bindings[button.tag].title)]);
             if(button.tag==ChooseDevice) devices=YES;
             if(button.tag==NewMirrorWindow) newWindow=YES;
         }
@@ -260,11 +260,14 @@ static void checkNotices(void){
     NSTextField *caption=[notice valueForKey:@"caption"];
     MirrorVolumeTrack *track=[notice valueForKey:@"track"];
     NSImageView *icon=[notice valueForKey:@"icon"];
-    mirrorNotice(@"lock.rotation",rotationHint());
+    mirrorNotice(@"doc.on.doc",MirrorText(@"Copied to Mac"));
     assert(!notice.hidden && icon.image && track.hidden && NSHeight(notice.frame)==38);
     assert(NSContainsRect(v.bounds,notice.frame) && fabs(NSMidX(v.bounds)-NSMidX(notice.frame))<=.5);
     assert(![notice hitTest:NSMakePoint(NSMidX(notice.frame),NSMidY(notice.frame))]);
-    mirrorNotice(@"exclamationmark.triangle",@"请检查 iPhone 音量\n未确认按键是否生效，未重试");
+    mirrorNotice(@"lock.rotation",rotationHint());
+    assert([caption.stringValue isEqual:rotationHint()] && NSContainsRect(v.bounds,notice.frame));
+    assert([caption.cell cellSizeForBounds:NSMakeRect(0,0,NSWidth(caption.frame),CGFLOAT_MAX)].height<=NSHeight(caption.frame)+1);
+    mirrorNotice(@"exclamationmark.triangle",[NSString stringWithFormat:MirrorText(@"Check the volume on your %@\nNo response. The button was not pressed again."),@"iPhone"]);
     assert(NSContainsRect(v.bounds,notice.frame) && NSHeight(notice.frame)>38);
     for(int level=5;level<=100;level+=5){
         mirrorVolumeNotice(level);
@@ -278,7 +281,7 @@ static void checkNotices(void){
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.75]];
     assert(!notice.hidden && notice.alphaValue==1);
     [v setMarkedText:@"ni hao" selectedRange:NSMakeRange(6,0) replacementRange:NSMakeRange(NSNotFound,0)];
-    mirrorNotice(@"doc.on.doc",@"已复制到 Mac");
+    mirrorNotice(@"doc.on.doc",MirrorText(@"Copied to Mac"));
     mirrorVolumeNotice(45);
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.9]];
     assert([v hasMarkedText] && !notice.hidden && [caption.stringValue isEqual:@"ni hao"]);
@@ -289,7 +292,7 @@ static void checkNotices(void){
     puts("窄屏提示、音量连按、100% 完整显示、鼠标穿透、输入法候选与旧定时器隔离通过");
 }
 static void checkVideoRates(MirrorView *view,NSMenu *menu,int32_t current){
-    NSMenuItem *rates=[menu itemWithTitle:@"视频码率"];
+    NSMenuItem *rates=[menu itemWithTitle:MirrorText(@"Video Bitrate")];
     assert(rates && !rates.hidden && rates.submenu.numberOfItems==8);
     int options=0;
     for(NSMenuItem *item in rates.submenu.itemArray){
@@ -304,7 +307,7 @@ static void checkVideoRates(MirrorView *view,NSMenu *menu,int32_t current){
         mirror.route.pending=NO; mirror.route.requestedMbps=0;
     }
     assert(options==7);
-    NSMenuItem *quality=[menu itemWithTitle:current>=20?@"切到流畅":@"切回高清"];
+    NSMenuItem *quality=[menu itemWithTitle:current>=20?MirrorText(@"Switch to Smooth"):MirrorText(@"Switch to HD")];
     assert(quality && !quality.hidden && quality.target==view && [view validateUserInterfaceItem:quality]);
     [NSApp sendAction:quality.action to:quality.target from:quality];
     assert(mirror.route.pending && MirrorRequestedVideoMbps()==(current>=20?6:60));
@@ -312,6 +315,15 @@ static void checkVideoRates(MirrorView *view,NSMenu *menu,int32_t current){
 }
 int main(void){@autoreleasepool{
     [NSApplication sharedApplication];
+    NSString *expected=NSProcessInfo.processInfo.environment[@"IMIRROR_TEST_LANGUAGE"];
+    if(expected){
+        NSDictionary *names=@{@"en":@"Video Bitrate",@"zh-Hans":@"视频码率",@"zh-Hant":@"影片位元速率"};
+        assert([MirrorText(@"Video Bitrate") isEqual:names[expected]]);
+        NSString *usage=[NSBundle.mainBundle objectForInfoDictionaryKey:@"NSLocalNetworkUsageDescription"];
+        assert([usage containsString:([expected isEqual:@"en"]?@"local network":
+                                     [expected isEqual:@"zh-Hant"]?@"區域網路":@"局域网")]);
+        printf("AppKit language %s confirmed\n",expected.UTF8String);
+    }
     checkNotices();
     mirrorSetFamily(&mirror.device,@"iPad");mirror.ready=mirror.input.events.running=YES;mirror.sound.linked=true; mirror.sound.muted=NO;
     AudioStreamBasicDescription pcm={.mFormatID=kAudioFormatLinearPCM,.mSampleRate=48000,
@@ -322,7 +334,7 @@ int main(void){@autoreleasepool{
     __block unsigned decisions=0;
     mirror.chooseDevice=^(NSWindow *parent,BOOL separate){ decisions=decisions*10+(separate?2:1); };
     [v performAction:ChooseDevice];
-    NSMenuItem *openItem=[[NSMenuItem alloc] initWithTitle:@"新窗口" action:@selector(performControl:) keyEquivalent:@"n"];
+    NSMenuItem *openItem=[[NSMenuItem alloc] initWithTitle:MirrorText(@"New Window") action:@selector(performControl:) keyEquivalent:@"n"];
     openItem.tag=NewMirrorWindow;
     mirror.device.passcodeRequired=YES;
     assert([v validateUserInterfaceItem:openItem]);
@@ -396,16 +408,16 @@ int main(void){@autoreleasepool{
     loadSoundPreferences();
     NSMenu *main=[[NSMenu alloc] initWithTitle:@"test"];
     [v addControlMenuTo:main];
-    NSMenu *controls=[main itemWithTitle:@"控制"].submenu;
+    NSMenu *controls=[main itemWithTitle:MirrorText(@"Controls")].submenu;
     NSMenu *more=[v moreMenu];
     for(MirrorCommand action=0;action<MirrorCommandCount;action++){
         MirrorBinding binding=bindings[action];
         assert(mirrorCommandForKey(binding.key,binding.modifiers)==action);
         if(binding.title){
-            NSMenuItem *item=[controls itemWithTitle:binding.title];
+            NSMenuItem *item=[controls itemWithTitle:MirrorText(binding.title)];
             assert(item && item.tag==action && [item.keyEquivalent isEqual:binding.key]);
             assert(item.keyEquivalentModifierMask==binding.modifiers);
-            NSMenuItem *copy=[more itemWithTitle:binding.title];
+            NSMenuItem *copy=[more itemWithTitle:MirrorText(binding.title)];
             assert(copy && copy.target==v && copy.action==@selector(performControl:) && copy.tag==action);
         }
     }
@@ -413,8 +425,9 @@ int main(void){@autoreleasepool{
     assert(mirrorCommandForKey(@"p",MirrorCmd)==MirrorCommandCount);
     assert([mirrorShortcut(SwitcherAction) isEqual:@"⌃⇧⌘H"]);
     assert([mirrorShortcut(RotateLeft) isEqual:@"⌘←"]);
-    NSMenuItem *link=[controls itemWithTitle:@"Mac 外放联动这台 iPhone"];
-    assert(link && ![controls itemWithTitle:@"Mac 外放联动这台 iPad"]);
+    NSMenuItem *link=[controls itemWithTitle:[NSString stringWithFormat:MirrorText(@"Link Audio with This %@"),@"iPhone"]];
+    NSString *tabletLink=[NSString stringWithFormat:MirrorText(@"Link Audio with This %@"),@"iPad"];
+    assert(link && ![controls itemWithTitle:tabletLink]);
     [v toggleSoundLink:link];
     assert(link.state==NSControlStateValueOn && mirror.sound.linked);
     unsigned before=mirror.input.events.count;
@@ -444,7 +457,7 @@ int main(void){@autoreleasepool{
     checkFullScreenControls(v,bar,controls);
     NSRect saved=mirror.window.frame;
     [v setValue:@NO forKey:@"meterEnabled"];
-    for(NSString *linkType in @[@"无线",@"USB",@"无线"]){
+    for(NSString *linkType in @[MirrorText(@"Wi-Fi"),@"USB",MirrorText(@"Wi-Fi")]){
         MirrorTransport live=[linkType isEqual:@"USB"]?MirrorTransportWired:MirrorTransportNetwork;
         MirrorUpdateTransport(mirror.device.identifier,live,YES);
         assert(!mirror.route.pending && mirror.route.transport==live && !mirror.closing);
@@ -484,8 +497,8 @@ int main(void){@autoreleasepool{
     // A different negotiated rate is reflected when the new session builds its menus.
     main=[[NSMenu alloc] initWithTitle:@"restarted"];
     [v addControlMenuTo:main];
-    controls=[main itemWithTitle:@"控制"].submenu;
-    for(NSString *linkType in @[@"USB",@"无线"]){
+    controls=[main itemWithTitle:MirrorText(@"Controls")].submenu;
+    for(NSString *linkType in @[@"USB",MirrorText(@"Wi-Fi")]){
         MirrorTransport live=[linkType isEqual:@"USB"]?MirrorTransportWired:MirrorTransportNetwork;
         MirrorUpdateTransport(mirror.device.identifier,live,YES);
         checkVideoRates(v,controls,6);

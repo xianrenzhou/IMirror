@@ -18,19 +18,19 @@ typedef struct {
 
 enum { MirrorCmd=NSEventModifierFlagCommand, MirrorShiftCmd=MirrorCmd|NSEventModifierFlagShift };
 static const MirrorBinding bindings[MirrorCommandCount]={
-    [ChooseDevice]  = {@"d",MirrorShiftCmd,@"切换设备…",@"ipad.and.iphone",NO},
-    [NewMirrorWindow] = {@"n",MirrorCmd,@"新窗口…",@"plus.rectangle.on.rectangle",NO},
-    [LockAction]    = {@"l",MirrorCmd,@"锁定或唤醒设备",@"lock",YES},
-    [MuteAction]    = {@"m",MirrorShiftCmd,@"Mac 外放",@"speaker.wave.2",NO},
-    [HomeAction]    = {@"h",MirrorShiftCmd,@"主屏幕",@"circle.grid.3x3.fill",YES},
-    [SwitcherAction]= {@"h",MirrorShiftCmd|NSEventModifierFlagControl,@"App 切换器",@"rectangle.on.rectangle",NO},
-    [RotateLeft]    = {@"\uF702",MirrorCmd,@"向左旋转",@"rotate.left",YES},
-    [RotateRight]   = {@"\uF703",MirrorCmd,@"向右旋转",@"rotate.right",NO},
-    [ToggleMeter]   = {@"p",MirrorShiftCmd,@"显示帧率和码率",@"speedometer",NO},
-    [ZoomToFit]     = {@"0",MirrorCmd,@"适合屏幕",@"arrow.up.left.and.arrow.down.right",NO},
-    [ActualSize]    = {@"1",MirrorCmd,@"实际大小",@"1.square",NO},
-    [Screenshot]    = {@"s",MirrorShiftCmd,@"截屏到图片文件夹",@"camera",YES},
-    [ToggleKeypad]  = {@"k",MirrorCmd,@"数字键盘",@"keyboard",NO},
+    [ChooseDevice]  = {@"d",MirrorShiftCmd,@"Switch Device…",@"ipad.and.iphone",NO},
+    [NewMirrorWindow] = {@"n",MirrorCmd,@"New Window…",@"plus.rectangle.on.rectangle",NO},
+    [LockAction]    = {@"l",MirrorCmd,@"Lock or Wake Device",@"lock",YES},
+    [MuteAction]    = {@"m",MirrorShiftCmd,@"Play Audio on Mac",@"speaker.wave.2",NO},
+    [HomeAction]    = {@"h",MirrorShiftCmd,@"Home Screen",@"circle.grid.3x3.fill",YES},
+    [SwitcherAction]= {@"h",MirrorShiftCmd|NSEventModifierFlagControl,@"App Switcher",@"rectangle.on.rectangle",NO},
+    [RotateLeft]    = {@"\uF702",MirrorCmd,@"Rotate Left",@"rotate.left",YES},
+    [RotateRight]   = {@"\uF703",MirrorCmd,@"Rotate Right",@"rotate.right",NO},
+    [ToggleMeter]   = {@"p",MirrorShiftCmd,@"Show Frame Rate and Bitrate",@"speedometer",NO},
+    [ZoomToFit]     = {@"0",MirrorCmd,@"Fit to Screen",@"arrow.up.left.and.arrow.down.right",NO},
+    [ActualSize]    = {@"1",MirrorCmd,@"Actual Size",@"1.square",NO},
+    [Screenshot]    = {@"s",MirrorShiftCmd,@"Save Screenshot to Pictures",@"camera",YES},
+    [ToggleKeypad]  = {@"k",MirrorCmd,@"Keypad",@"keyboard",NO},
     [VolumeUpAction]= {@"\uF700",MirrorCmd,nil,nil,NO},
     [VolumeDownAction]={@"\uF701",MirrorCmd,nil,nil,NO}
 };

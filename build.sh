@@ -19,7 +19,7 @@ trap cleanup EXIT
 app="$work/IMirror.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/Mirror.iconset"
 cp -R Resources/*.lproj "$app/Contents/Resources/"
-for strings in "$app"/Contents/Resources/*.lproj/InfoPlist.strings; do plutil -lint "$strings"; done
+for strings in "$app"/Contents/Resources/*.lproj/*.strings; do plutil -lint "$strings"; done
 cp Info.plist "$app/Contents/"
 cp LICENSE Engine/LICENSE-ipb THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 plutil -lint "$app/Contents/Info.plist"

@@ -58,7 +58,7 @@ static void adjustMirrorVolume(bool up){
     int percent=MAX(5,MIN(100,mirror.sound.percent+(up?5:-5)));
     if(percent!=mirror.sound.percent){
         if(!mirrorAudioSetVolume(percent)){
-            mirrorNotice(@"speaker.badge.exclamationmark",@"无法调节镜像音量");
+            mirrorNotice(@"speaker.badge.exclamationmark",MirrorText(@"Can’t change playback volume"));
             return;
         }
         mirror.sound.percent=percent;
@@ -86,7 +86,7 @@ static bool setMacPlayback(bool on){
 
 static bool changeMacPlayback(bool on){
     if(!setMacPlayback(on)){
-        mirrorNotice(@"speaker.badge.exclamationmark",@"镜像声音不可用");
+        mirrorNotice(@"speaker.badge.exclamationmark",MirrorText(@"Mirror audio unavailable"));
         return false;
     }
     [NSUserDefaults.standardUserDefaults setBool:mirror.sound.muted forKey:mirror.sound.muteKey];
@@ -94,7 +94,7 @@ static bool changeMacPlayback(bool on){
 }
 
 static void showPlaybackState(bool on){
-    mirrorNotice(on?@"speaker.wave.2.fill":@"speaker.slash.fill",on?@"Mac 外放已开启":@"Mac 外放已关闭");
+    mirrorNotice(on?@"speaker.wave.2.fill":@"speaker.slash.fill",on?MirrorText(@"Mac audio on"):MirrorText(@"Mac audio off"));
 }
 
 // Automatic handoff and toolbar clicks use the exact same HID sequence.
@@ -123,7 +123,7 @@ static void sendLinkedSoundRequest(bool mute,bool automatic){
             if(!result && !mute && !automatic) macOK=changeMacPlayback(false);
             refreshSoundControls();
             if(!macOK) return;
-            if(result) mirrorNotice(@"exclamationmark.triangle",[NSString stringWithFormat:@"请检查 %@ 音量\n未确认按键是否生效，未重试",mirror.device.family]);
+            if(result) mirrorNotice(@"exclamationmark.triangle",[NSString stringWithFormat:MirrorText(@"Check the volume on your %@\nNo response. The button was not pressed again."),mirror.device.family]);
             else if(!automatic) showPlaybackState(mute);
         });
     });
@@ -163,12 +163,12 @@ static void toggleMacPlayback(void){
         return;
     }
     if(!mayToggleDeviceSound()){
-        if(!mirror.sound.busy) mirrorNotice(@"lock.open",[NSString stringWithFormat:@"请先点亮并解锁 %@",mirror.device.family]);
+        if(!mirror.sound.busy) mirrorNotice(@"lock.open",[NSString stringWithFormat:MirrorText(@"Wake and unlock your %@ first"),mirror.device.family]);
         return;
     }
     if(mute){
         if(!mirrorSystemAudible()){
-            mirrorNotice(@"speaker.badge.exclamationmark",@"请先打开 Mac 系统音量");
+            mirrorNotice(@"speaker.badge.exclamationmark",MirrorText(@"Turn up the volume on your Mac"));
             return;
         }
         if(!changeMacPlayback(true)) return;

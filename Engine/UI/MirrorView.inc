@@ -70,13 +70,13 @@
     _keypad.state=NSVisualEffectStateActive;
     _keypad.appearance=[NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
     _keypad.wantsLayer=YES; _keypad.layer.cornerRadius=12; _keypad.hidden=YES;
-    _keypadTitle=[NSTextField labelWithString:@"数字键盘"];
+    _keypadTitle=[NSTextField labelWithString:MirrorText(@"Keypad")];
     [_keypad addSubview:_keypadTitle];
-    _keypadHint=[NSTextField labelWithString:[@"发送到 " stringByAppendingString:mirror.device.family]];
+    _keypadHint=[NSTextField labelWithString:[NSString stringWithFormat:MirrorText(@"Send to %@"),mirror.device.family]];
     _keypadHint.textColor=NSColor.secondaryLabelColor;
     [_keypad addSubview:_keypadHint];
     _keypadClose=[NSButton buttonWithTitle:@"×" target:self action:@selector(toggleKeypad:)];
-    _keypadClose.accessibilityLabel=@"关闭数字键盘";
+    _keypadClose.accessibilityLabel=MirrorText(@"Close Keypad");
     [_keypad addSubview:_keypadClose];
     NSArray *titles=@[@"1",@"2",@"3",@"4",@"5",@"6",@"7",@"8",@"9",@"⌫",@"0",@"↵"];
     const uint32_t usages[]={0x1e,0x1f,0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x2a,0x27,0x28};
@@ -84,8 +84,8 @@
     for(unsigned i=0;i<titles.count;i++){
         NSButton *button=[NSButton buttonWithTitle:titles[i] target:self action:@selector(keypadPress:)];
         button.tag=usages[i];
-        if(i==9) button.accessibilityLabel=@"退格";
-        if(i==11) button.accessibilityLabel=@"回车";
+        if(i==9) button.accessibilityLabel=MirrorText(@"Delete");
+        if(i==11) button.accessibilityLabel=MirrorText(@"Return");
         [_keypad addSubview:button]; [keys addObject:button];
     }
     _keypadKeys=keys;
@@ -107,7 +107,7 @@
         AVMakeRectWithAspectRatioInsideRect(mirror.display.videoSize,self.bounds):self.bounds;
     _meter.frame=NSMakeRect(round(NSMidX(content)-86),round(NSMinY(content)+mirrorDeviceTopInset),172,26);
     if(_smoothHint){
-        CGFloat width=MAX(1,MIN(NSWidth(content)-12,186));
+        CGFloat width=MAX(1,MIN(NSWidth(content)-12,MAX(186,ceil(_smoothHint.fittingSize.width))));
         _smoothHint.frame=NSMakeRect(round(NSMidX(content)-width/2),
             round(NSMinY(content)+(_meterEnabled?40:10)),width,30);
     }

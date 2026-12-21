@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 . Tools/toolchain.sh
 out="$mirrorBuildDir/tests-native"
 mkdir -p "$out"
+/usr/bin/python3 Tests/LocalizationTests.py
 
 runMirrorTest() {
     local name="$1"
@@ -45,6 +46,16 @@ sessionSources=(Engine/Device/DeviceCommand.m Engine/Media/FrameCrop.m Engine/Me
 runMirrorTest InputSender "${sessionSources[@]}" Engine/Media/AudioPlayer.m "${engineFlags[@]}"
 for name in PlaybackKey ControlRecovery; do
     runMirrorTest "$name" "${sessionSources[@]}" "${engineFlags[@]}"
+done
+# Exercise the real app resource lookup without changing system preferences.
+testApp="$out/LanguageTests.app/Contents"
+mkdir -p "$testApp/MacOS" "$testApp/Resources"
+cp Info.plist "$testApp/"
+plutil -replace CFBundleIdentifier -string dev.localfirst.IMirrorLanguageTests "$testApp/Info.plist"
+cp "$out/PlaybackKey" "$testApp/MacOS/IMirror"
+cp -R Resources/*.lproj "$testApp/Resources/"
+for language in en zh-Hans zh-Hant; do
+    IMIRROR_TEST_LANGUAGE="$language" "$testApp/MacOS/IMirror" -AppleLanguages "($language)"
 done
 "$out/ControlRecovery" stalled
 "$out/ControlRecovery" live

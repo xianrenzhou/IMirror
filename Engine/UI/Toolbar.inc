@@ -125,43 +125,43 @@
     if(command!=ChooseDevice && command!=NewMirrorWindow) [self.window makeFirstResponder:self];
 }
 - (void)addControlMenuTo:(NSMenu*)main {
-    NSMenuItem *section=[main addItemWithTitle:@"控制" action:nil keyEquivalent:@""];
-    NSMenu *menu=[[NSMenu alloc] initWithTitle:@"控制"]; section.submenu=menu; _controlMenu=menu;
+    NSMenuItem *section=[main addItemWithTitle:MirrorText(@"Controls") action:nil keyEquivalent:@""];
+    NSMenu *menu=[[NSMenu alloc] initWithTitle:MirrorText(@"Controls")]; section.submenu=menu; _controlMenu=menu;
     for(MirrorCommand command=0;command<MirrorCommandCount;command++){
         MirrorBinding binding=bindings[command];
         if(!binding.title) continue;
         if(binding.separatorBefore) [menu addItem:NSMenuItem.separatorItem];
-        NSMenuItem *item=[menu addItemWithTitle:binding.title action:@selector(performControl:) keyEquivalent:binding.key];
+        NSMenuItem *item=[menu addItemWithTitle:MirrorText(binding.title) action:@selector(performControl:) keyEquivalent:binding.key];
         item.keyEquivalentModifierMask=binding.modifiers;
         item.tag=command;
         item.target=self;
         if(item.tag==ToggleMeter){
             _meterMenu=item;
-            NSMenuItem *rates=[menu addItemWithTitle:@"视频码率" action:nil keyEquivalent:@""];
+            NSMenuItem *rates=[menu addItemWithTitle:MirrorText(@"Video Bitrate") action:nil keyEquivalent:@""];
             rates.submenu=[[NSMenu alloc] initWithTitle:rates.title];
             for(int i=0;i<MirrorQualityCount;i++){
                 int32_t mbps=mirrorQualities[i].mbps;
                 if(mbps==MirrorSmoothMbps) [rates.submenu addItem:NSMenuItem.separatorItem];
-                NSString *suffix=mbps==MirrorHDMbps?@"（默认）":mbps==MirrorSmoothMbps?@"（流畅）":@"";
+                NSString *suffix=mbps==MirrorHDMbps?MirrorText(@" (Default)"):mbps==MirrorSmoothMbps?MirrorText(@" (Smooth)"):@"";
                 NSString *text=[NSString stringWithFormat:@"%d Mbps%@",mbps,suffix];
                 NSMenuItem *rate=[rates.submenu addItemWithTitle:text action:@selector(changeQuality:) keyEquivalent:@""];
                 rate.tag=mbps;
                 rate.target=self;
                 rate.state=mirrorNegotiatedMbps()==mbps?NSControlStateValueOn:NSControlStateValueOff;
-                rate.toolTip=@"设置本次镜像的视频码率上限。切换时会短暂重连。";
+                rate.toolTip=MirrorText(@"Set the video bitrate limit for this session. Changing it briefly reconnects the device.");
             }
             _qualityMenu=[menu addItemWithTitle:@"" action:@selector(changeQuality:) keyEquivalent:@""];
             _qualityMenu.target=self;
-            _qualityMenu.toolTip=@"切换时会短暂重连。下次打开镜像时优先使用高清。";
+            _qualityMenu.toolTip=MirrorText(@"Switching briefly reconnects the device. The next session starts in HD when available.");
         }
         if(item.tag==LockAction) _lockMenu=item;
         if(item.tag==MuteAction){
             _soundMenu=item;
             if(mirror.sound.linkKey){
-                NSString *title=[NSString stringWithFormat:@"Mac 外放联动这台 %@",mirror.device.family];
+                NSString *title=[NSString stringWithFormat:MirrorText(@"Link Audio with This %@"),mirror.device.family];
                 _linkMenu=[menu addItemWithTitle:title action:@selector(toggleSoundLink:) keyEquivalent:@""];
                 _linkMenu.target=self;
-                _linkMenu.toolTip=[NSString stringWithFormat:@"每次连接后，开始播放时按上次外放设置同步 %@ 声音。开启 Mac 外放时静音设备，关闭时恢复。",mirror.device.family];
+                _linkMenu.toolTip=[NSString stringWithFormat:MirrorText(@"When playback starts, mute your %@ if audio is playing on the Mac. Restore device audio when Mac playback is off."),mirror.device.family];
             }
         }
     }
@@ -174,7 +174,7 @@
     [NSUserDefaults.standardUserDefaults setBool:mirror.sound.linked forKey:mirror.sound.linkKey];
     [self updateSession];
     [_notice showMessage:[NSString stringWithFormat:mirror.sound.linked?
-        @"下次切换外放或连接时联动 %@":@"已关闭这台 %@ 的外放联动",mirror.device.family] symbol:@"link"];
+        MirrorText(@"Audio will sync on the next toggle or connection to your %@"):MirrorText(@"Audio link off for this %@"),mirror.device.family] symbol:@"link"];
 }
 
 - (BOOL)canChangeQuality {
@@ -197,12 +197,12 @@
     if(_suggestedSmooth || mirror.route.transport!=MirrorTransportNetwork || ![self canChangeQuality] || !mirrorDesktopProfile() ||
        !_keypad.hidden || mirror.input.pointer.pressed || mirror.input.scroll.active || [self hasMarkedText]) return;
     _suggestedSmooth=YES;
-    NSButton *hint=[NSButton buttonWithTitle:@"无线卡顿 · 切到流畅" target:self action:@selector(changeQuality:)];
+    NSButton *hint=[NSButton buttonWithTitle:MirrorText(@"Wi-Fi lag · Use Smooth") target:self action:@selector(changeQuality:)];
     hint.image=[NSImage imageWithSystemSymbolName:@"wifi.exclamationmark" accessibilityDescription:nil];
     hint.imagePosition=NSImageLeading;
     hint.tag=MirrorSmoothMbps;
     hint.bezelStyle=NSBezelStyleRounded;
-    hint.toolTip=@"降低无线码率，镜像会短暂重连。也可以在更多控制里切换。";
+    hint.toolTip=MirrorText(@"Lower the Wi-Fi bitrate and briefly reconnect. You can also switch in More Controls.");
     hint.refusesFirstResponder=YES;
     _smoothHint=hint;
     [self addSubview:hint positioned:NSWindowBelow relativeTo:_keypad];
@@ -221,7 +221,7 @@
 - (void)updateMeter {
     BOOL wireless=mirror.route.transport==MirrorTransportNetwork,hd=mirrorDesktopProfile();
     _qualityMenu.tag=mirrorDefaultRate(!hd);
-    _qualityMenu.title=hd?@"切到流畅":@"切回高清";
+    _qualityMenu.title=hd?MirrorText(@"Switch to Smooth"):MirrorText(@"Switch to HD");
     BOOL active=!deviceNeedsAttention() && !mirror.closing;
     BOOL watch=active && wireless && hd && !_suggestedSmooth;
     if(!active || !wireless || !hd){
@@ -250,7 +250,7 @@
 
 - (void)updateSession {
     [self updateMeter];
-    NSString *rotation=mirror.display.rotationLocked?@"旋转已锁定":@"向左旋转";
+    NSString *rotation=mirror.display.rotationLocked?MirrorText(@"Rotation Locked"):MirrorText(@"Rotate Left");
     _bar.rotate.accessibilityLabel=rotation;
     _bar.rotate.toolTip=mirror.display.rotationLocked?rotationHint():[rotation stringByAppendingFormat:@"  %@",mirrorShortcut(RotateLeft)];
     _bar.rotate.image=[NSImage imageWithSystemSymbolName:mirror.display.rotationLocked?@"lock.rotation":@"rotate.left"
@@ -259,34 +259,34 @@
     BOOL available=mirrorAudioAvailable();
     BOOL flowing=available && nowSec()-snapshot.lastDecoded<3;
     _linkMenu.state=mirror.sound.linked?NSControlStateValueOn:NSControlStateValueOff;
-    NSString *sound=mirror.sound.busy?@"正在切换声音…":!available?@"镜像声音不可用":mirror.sound.linked?
-        [NSString stringWithFormat:mirror.sound.muted?@"开启 Mac 外放，静音 %@":@"关闭 Mac 外放，恢复 %@ 声音",mirror.device.family]:
-        (mirror.sound.muted?@"开启 Mac 外放":@"关闭 Mac 外放");
+    NSString *sound=mirror.sound.busy?MirrorText(@"Switching audio…"):!available?MirrorText(@"Mirror audio unavailable"):mirror.sound.linked?
+        [NSString stringWithFormat:mirror.sound.muted?MirrorText(@"Play audio on Mac and mute %@"):MirrorText(@"Stop Mac playback and restore audio on %@"),mirror.device.family]:
+        (mirror.sound.muted?MirrorText(@"Turn On Mac Audio"):MirrorText(@"Stop Mac Audio"));
     NSString *audioSymbol=mirror.sound.busy?@"arrow.triangle.2.circlepath":!available?@"speaker.badge.exclamationmark":mirror.sound.muted?@"speaker.slash":@"speaker.wave.2.fill";
-    NSString *soundStatus=!available?@"不可用":mirror.sound.muted?@"Mac 外放已关":
-        !flowing?@"等待音频":nowSec()-snapshot.lastPlayedSignal>=1?@"已连接，等待声音":
-        mirrorOutputReady()?@"播放中":@"请检查 Mac 输出和音量";
+    NSString *soundStatus=!available?MirrorText(@"Unavailable"):mirror.sound.muted?MirrorText(@"Mac playback off"):
+        !flowing?MirrorText(@"Waiting for audio"):nowSec()-snapshot.lastPlayedSignal>=1?MirrorText(@"Connected, waiting for sound"):
+        mirrorOutputReady()?MirrorText(@"Playing"):MirrorText(@"Check Mac output and volume");
     _bar.speaker.image=[NSImage imageWithSystemSymbolName:audioSymbol accessibilityDescription:sound];
     _bar.speaker.accessibilityLabel=sound;
     _soundMenu.state=available && !mirror.sound.muted?NSControlStateValueOn:NSControlStateValueOff;
     if(available && !mirror.sound.muted && mirror.sound.linked)
-        soundStatus=[soundStatus stringByAppendingFormat:@" · 镜像音量 %d%%  ⌘↑ ⌘↓",mirror.sound.percent];
+        soundStatus=[soundStatus stringByAppendingFormat:MirrorText(@" · Playback volume %d%%  ⌘↑ ⌘↓"),mirror.sound.percent];
     if(available && mirror.sound.handoff.pending)
         soundStatus=[soundStatus stringByAppendingFormat:mirror.sound.muted?
-            @" · 等待播放后恢复 %@ 声音":@" · 等待播放后静音 %@",mirror.device.family];
+            MirrorText(@" · Will restore %@ audio when playback starts"):MirrorText(@" · Will mute %@ when playback starts"),mirror.device.family];
     _bar.speaker.toolTip=[NSString stringWithFormat:@"%@  %@ · %@",sound,mirrorShortcut(MuteAction),soundStatus];
     _bar.speaker.enabled=canChangeSound();
-    NSString *lock=[NSString stringWithFormat:(mirror.device.screenOff?@"唤醒 %@":mirror.device.passcodeRequired?@"关闭 %@ 屏幕":@"锁定 %@"),mirror.device.family];
+    NSString *lock=[NSString stringWithFormat:(mirror.device.screenOff?MirrorText(@"Wake %@"):mirror.device.passcodeRequired?MirrorText(@"Turn Off %@ Screen"):MirrorText(@"Lock %@")),mirror.device.family];
     _lockMenu.title=lock;
-    _bar.route.stringValue=mirror.device.screenOff?@"已熄屏":mirror.device.passcodeRequired?@"已锁定":mirrorTransportLabel(mirror.route.transport);
-    _bar.toolTip=[NSString stringWithFormat:@"%@ · %@    拖移以移动窗口",mirror.device.name,mirrorTransportLabel(mirror.route.transport)];
+    _bar.route.stringValue=mirror.device.screenOff?MirrorText(@"Asleep"):mirror.device.passcodeRequired?MirrorText(@"Locked"):mirrorTransportLabel(mirror.route.transport);
+    _bar.toolTip=[NSString stringWithFormat:MirrorText(@"%@ · %@    Drag to move window"),mirror.device.name,mirrorTransportLabel(mirror.route.transport)];
     _bar.rotate.enabled=_bar.home.enabled=_bar.switcher.enabled=!deviceNeedsAttention() && !controlPaused() && !mirror.display.control.misses;
-    self.window.subtitle=mirror.device.screenOff?@"屏幕已关闭":mirror.device.passcodeRequired?@"请在设备上解锁":mirrorTransportLabel(mirror.route.transport);
+    self.window.subtitle=mirror.device.screenOff?MirrorText(@"Screen off"):mirror.device.passcodeRequired?MirrorText(@"Unlock on the device"):mirrorTransportLabel(mirror.route.transport);
     if(deviceNeedsAttention()){
         _keypad.hidden=YES;
         _sleepSymbol.image=[NSImage imageWithSystemSymbolName:mirror.device.screenOff?@"moon.zzz":@"lock.fill" accessibilityDescription:nil];
-        _sleepTitle.stringValue=[mirror.device.family stringByAppendingString:mirror.device.screenOff?@" 屏幕已关闭":@" 已锁定"];
-        _sleepNote.stringValue=mirror.device.screenOff?@"按 ⌘L 唤醒屏幕":@"请在设备上解锁以继续镜像";
+        _sleepTitle.stringValue=[NSString stringWithFormat:mirror.device.screenOff?MirrorText(@"%@ screen is off"):MirrorText(@"%@ is locked"),mirror.device.family];
+        _sleepNote.stringValue=mirror.device.screenOff?MirrorText(@"Press ⌘L to wake the screen"):MirrorText(@"Unlock the device to resume");
     }
     _sleepStack.hidden=!deviceNeedsAttention();
     mirror.display.contentClip.hidden=deviceNeedsAttention();

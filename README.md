@@ -1,6 +1,16 @@
 # IMirror
 
+**简体中文** · [English](README.en.md)
+
 在 Mac 上用鼠标、触控板和键盘操作 iPhone 与 iPad。可以用 USB 或同一局域网连接同一台设备，也可以给不同设备各开一个窗口。移动设备上无需安装配套 App。
+
+**[下载 IMirror 4.2.0](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-4.2.0.zip)**　[所有版本](https://github.com/xianrenzhou/IMirror/releases)　[校验值](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/SHA256SUMS)
+
+[![IMirror 中文演示，连接 iPad、同时控制两台设备、从 USB 切到 Wi-Fi、调整码率并在备忘录中输入](docs/media/IMirror-zh.webp)](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-zh.mp4)
+
+[中文宣传片](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-zh.mp4) · [English video](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-en.mp4) · 33 秒，1080p，60 帧，含配乐
+
+两台设备的实机画面经过合成。拔线后的等待时间已缩短，弱网卡顿和码率选择为操作示意。
 
 [使用指南与快捷键](docs/USAGE.md) · [架构与测试](docs/ARCHITECTURE.md) · [音频实验记录](docs/AUDIO_ROUTING.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
 
@@ -10,19 +20,11 @@
 - iPhone 或 iPad 需要完成开发者配对、开启开发者模式，并支持 CoreDevice 镜像和输入服务。
 - 实测环境为 macOS 27.2、Xcode 27.3、iOS 27.2.1 和 iPadOS 27.3。其他版本的兼容性取决于系统提供的私有接口。
 
-## 本地构建
+## 安装和语言
 
-在包含 `build.sh` 的目录运行。脚本默认使用 `/Applications/Xcode.app/Contents/Developer`，其他路径可通过 `DEVELOPER_DIR` 指定。
+下载 `IMirror-4.2.0.zip`，解压后将 IMirror 拖入「应用程序」。更新前请关闭所有镜像窗口。应用使用本机临时签名，未经 Apple 公证。也可以从源码构建。
 
-```sh
-./test.sh
-./build.sh
-open build/IMirror.app
-```
-
-普通构建和测试默认只向工程中的 `build/` 输出。可用 `IMIRROR_BUILD_DIR` 指定其他目录。默认测试无需连接真机。可选的 `./test.sh --connected` 检查已配对设备和隧道，`./test.sh --audio-output` 在 Mac 上播放全零采样验证音频队列。
-
-要安装到 `/Applications/IMirror.app`，请关闭所有镜像窗口后运行 `./build.sh --install`。更新时脚本会检查原应用的标识和签名，保留现有设置，并打印旧版临时备份位置。应用使用本机临时签名，未经公证。
+IMirror 启动时按 macOS 的语言偏好显示简体中文、繁体中文或英文。要单独指定语言，请在「系统设置 → 通用 → 语言与地区 → 应用程序」中添加 IMirror 并选择语言，再退出并重新打开所有镜像窗口。移动设备的语言保持不变。
 
 ## 第一次连接
 
@@ -32,6 +34,33 @@ open build/IMirror.app
 4. 在「控制 → 视频码率」选择 2 至 60 Mbps 的档位。按 ⇧⌘P 查看实时帧率和码率。切换档位会短暂重连。
 
 设备地址和窗口偏好保存在 Mac 上。主动复制、粘贴及部分 iPhone 输入会使用剪贴板。敏感信息请直接在设备上输入。锁定设备后需由本人解锁。
+
+## 常用快捷键
+
+| 操作 | 快捷键 |
+| --- | --- |
+| 另开窗口 | ⌘N |
+| 切换当前设备 | ⇧⌘D |
+| 返回主屏幕 | ⇧⌘H |
+| 开关 Mac 外放 | ⇧⌘M |
+| 显示帧率和码率 | ⇧⌘P |
+| 切换 iPad 输入法 | ⇧⌘I |
+
+## 本地构建
+
+脚本默认使用 `/Applications/Xcode.app/Contents/Developer`，其他路径可通过 `DEVELOPER_DIR` 指定。
+
+```sh
+git clone https://github.com/xianrenzhou/IMirror.git
+cd IMirror
+./test.sh
+./build.sh
+open build/IMirror.app
+```
+
+普通构建和测试默认只向工程中的 `build/` 输出。可用 `IMIRROR_BUILD_DIR` 指定其他目录。默认测试无需连接真机。可选的 `./test.sh --connected` 检查已配对设备和隧道，`./test.sh --audio-output` 在 Mac 上播放全零采样验证音频队列。
+
+要安装到 `/Applications/IMirror.app`，请关闭所有镜像窗口后运行 `./build.sh --install`。更新时脚本会检查原应用的标识和签名，保留现有设置，并打印旧版临时备份位置。
 
 ## 代码结构
 

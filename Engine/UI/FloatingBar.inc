@@ -131,7 +131,7 @@
 }
 - (NSButton *)button:(MirrorCommand)command {
     BOOL menu=command==MirrorCommandCount;
-    NSString *title=menu?@"更多控制":bindings[command].title;
+    NSString *title=menu?MirrorText(@"More Controls"):MirrorText(bindings[command].title);
     NSString *symbol=menu?@"ellipsis.circle":bindings[command].symbol;
     NSImage *image=[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:title];
     MirrorBarButton *button=[[MirrorBarButton alloc] initWithFrame:NSZeroRect];
@@ -150,7 +150,7 @@
     NSArray *symbols=@[@"xmark",@"minus",@"arrow.up.left.and.arrow.down.right"];
     NSArray *colors=@[NSColor.systemRedColor,NSColor.systemYellowColor,NSColor.systemGreenColor];
     SEL actions[]={@selector(performClose:),@selector(performMiniaturize:),@selector(toggleFullScreen:)};
-    NSArray *titles=@[@"关闭",@"最小化",@"切换全屏幕"];
+    NSArray *titles=@[MirrorText(@"Close"),MirrorText(@"Minimize"),MirrorText(@"Toggle Full Screen")];
     for(int i=0;i<3;i++){
         MirrorBarButton *b=[[MirrorBarButton alloc] initWithFrame:NSMakeRect(11+i*19,12,18,18)];
         b.lightColor=colors[i];

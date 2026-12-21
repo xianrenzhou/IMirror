@@ -44,7 +44,7 @@ import Foundation
             precondition(active.transportChange(observation) == nil)
         }
         active = active.transportChange(wireless)!
-        precondition(active.transport.label == "无线" && active.transportChange(wireless) == nil)
+        precondition(active.transport.label == MirrorText("Wi-Fi") && active.transportChange(wireless) == nil)
         precondition(active.transportChange(gone) == nil && active.transportChange(nil) == nil)
         active = active.transportChange(valid[0])!
         precondition(active.transport.label == "USB")

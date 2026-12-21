@@ -19,21 +19,21 @@ struct Main {
         if let next { relaunch(next) }
         if code != 0 {
             let alert = NSAlert()
-            alert.messageText = "镜像已断开"
+            alert.messageText = MirrorText("Mirroring Disconnected")
             let detail = switch code {
-            case MirrorControlFailed: "无法读取屏幕方向或发送触控。"
-            case MirrorRuntimeFailed: "当前开发者组件与镜像版本不兼容。"
-            case MirrorServiceFailed: "无法连接设备的开发者服务。"
-            case MirrorSocketFailed, MirrorNegotiationFailed, MirrorStreamFailed, MirrorFirstFrameTimeout: "未能接收实时画面。"
-            case MirrorScreenshotTimeout: "等待截屏保存超时。"
-            case MirrorShutdownTimeout: "镜像会话未能在规定时间内完成。"
-            case MirrorConnectionLost: "连接已中断。"
-            default: "设备连接中断。"
+            case MirrorControlFailed: MirrorText("Couldn’t read screen orientation or send touch input.")
+            case MirrorRuntimeFailed: MirrorText("The installed developer components are incompatible with this version of IMirror.")
+            case MirrorServiceFailed: MirrorText("Couldn’t reach the device’s developer services.")
+            case MirrorSocketFailed, MirrorNegotiationFailed, MirrorStreamFailed, MirrorFirstFrameTimeout: MirrorText("No live video received.")
+            case MirrorScreenshotTimeout: MirrorText("Saving the screenshot timed out.")
+            case MirrorShutdownTimeout: MirrorText("The mirroring session timed out.")
+            case MirrorConnectionLost: MirrorText("Connection interrupted.")
+            default: MirrorText("Device disconnected.")
             }
-            alert.informativeText = detail + "请解锁设备，确认连接后再试。（\(code)）"
-            alert.addButton(withTitle:"重新连接")
-            alert.addButton(withTitle:"选择其他设备")
-            alert.addButton(withTitle:"关闭")
+            alert.informativeText = detail + "\n" + String(format: MirrorText("Unlock the device, check the connection and try again. (%@)"), String(code))
+            alert.addButton(withTitle:MirrorText("Reconnect"))
+            alert.addButton(withTitle:MirrorText("Choose Another Device"))
+            alert.addButton(withTitle:MirrorText("Close"))
             switch alert.runModal() {
             case .alertFirstButtonReturn: relaunch(.device(session.profile.id, .resume))
             case .alertSecondButtonReturn: relaunch(.choose)

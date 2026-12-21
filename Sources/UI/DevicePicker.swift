@@ -50,7 +50,7 @@ final class DevicePicker: NSObject, NSApplicationDelegate, ObservableObject, NSW
         if let window = MirrorReconnectWindow(target) {
             reconnectWindow = window
             window.delegate = self
-            window.title = "正在重新连接"
+            window.title = MirrorText("Reconnecting")
             let bounds = window.frame
             let view = NSHostingView(rootView: ReconnectView())
             view.sizingOptions = []
@@ -136,9 +136,9 @@ final class DevicePicker: NSObject, NSApplicationDelegate, ObservableObject, NSW
         let menu = NSMenu()
         let appItem = menu.addItem(withTitle: MirrorApplicationName(), action: nil, keyEquivalent: "")
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "关于 \(MirrorApplicationName())", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: String(format: MirrorText("About %@"), MirrorApplicationName()), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "退出 \(MirrorApplicationName())", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: String(format: MirrorText("Quit %@"), MirrorApplicationName()), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         NSApp.mainMenu = menu
     }

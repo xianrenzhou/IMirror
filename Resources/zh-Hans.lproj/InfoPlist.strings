@@ -1,2 +1,3 @@
 "CFBundleName" = "IMirror";
 "CFBundleDisplayName" = "IMirror";
+"NSLocalNetworkUsageDescription" = "通过局域网查找你指定的已配对的 iPhone 和 iPad，用于无线镜像。";

@@ -94,7 +94,7 @@
 }
 - (void)queueClipboard:(Kind)kind text:(NSString*)text {
     if(![self canSendKeyboard]) return;
-    if(mirror.display.control.misses){ mirrorNotice(@"arrow.triangle.2.circlepath",@"正在恢复设备控制"); return; }
+    if(mirror.display.control.misses){ mirrorNotice(@"arrow.triangle.2.circlepath",MirrorText(@"Restoring device control…")); return; }
     NSData *payload=kind==PasteText?[text dataUsingEncoding:NSUTF8StringEncoding]:nil;
     if(kind==PasteText && text && !payload.length){ NSBeep(); return; }
     if(payload.length>MirrorDevicePayloadLimit){ NSBeep(); return; }
@@ -122,7 +122,7 @@
     self.inputContext.selectedKeyboardInputSource=item.representedObject;
     [self.window makeFirstResponder:self];
     NSString *selected=self.inputContext.selectedKeyboardInputSource;
-    [_notice showMessage:selected?[NSString stringWithFormat:@"输入法  %@",[NSTextInputContext localizedNameForInputSource:selected] ?: selected]:@"输入法不可用" symbol:@"keyboard"];
+    [_notice showMessage:selected?[NSString stringWithFormat:MirrorText(@"Input source  %@"),[NSTextInputContext localizedNameForInputSource:selected] ?: selected]:MirrorText(@"Input source unavailable") symbol:@"keyboard"];
 }
 - (void)nextInputSource:(id)sender {
     if(directKeyboard()){

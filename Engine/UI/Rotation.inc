@@ -1,6 +1,6 @@
 // Main thread. Only unsent turns may accumulate during a metadata refresh.
 static NSString *rotationHint(void){
-    return [NSString stringWithFormat:@"在 %@ 控制中心关闭旋转锁定",mirror.device.family];
+    return [NSString stringWithFormat:MirrorText(@"Turn off Rotation Lock in Control Center on your %@"),mirror.device.family];
 }
 
 static void updateRotation(NSDictionary *result,int quarter,BOOL requested,BOOL failed){
@@ -12,7 +12,7 @@ static void updateRotation(NSDictionary *result,int quarter,BOOL requested,BOOL 
         mirror.display.pendingRotation=0;
         mirror.display.rotationCheck=0;
         if(notify && !deviceNeedsAttention())
-            mirrorNotice(mirror.display.rotationLocked?@"lock.rotation":@"rotate.left",mirror.display.rotationLocked?rotationHint():@"设备没有接受旋转请求");
+            mirrorNotice(mirror.display.rotationLocked?@"lock.rotation":@"rotate.left",mirror.display.rotationLocked?rotationHint():MirrorText(@"The device declined the rotation request"));
     }else if(changed){
         mirror.display.rotationCheck=0;
     }else if(requested){
@@ -20,7 +20,7 @@ static void updateRotation(NSDictionary *result,int quarter,BOOL requested,BOOL 
         mirror.display.rotationCheck=nowSec()+0.8;
     }else if(mirror.display.rotationCheck && nowSec()>=mirror.display.rotationCheck){
         mirror.display.rotationCheck=0;
-        if(!deviceNeedsAttention()) mirrorNotice(@"rotate.left",@"方向未变，请检查旋转锁定或当前 App");
+        if(!deviceNeedsAttention()) mirrorNotice(@"rotate.left",MirrorText(@"No change. Check Rotation Lock or the current app."));
     }
 }
 

@@ -1,2 +1,3 @@
 "CFBundleName" = "IMirror";
 "CFBundleDisplayName" = "IMirror";
+"NSLocalNetworkUsageDescription" = "Find your paired iPhone or iPad on the local network for wireless mirroring.";

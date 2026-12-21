@@ -19,7 +19,7 @@ int main(void){ @autoreleasepool {
     updateRotation(locked,1,NO,NO);
     assert(mirror.display.rotationLocked && !hint);
     rotateDisplay(1);
-    assert(!calls && [hint containsString:@"控制中心"] && !mirror.display.pendingRotation);
+    assert(!calls && [hint isEqualToString:rotationHint()] && !mirror.display.pendingRotation);
     updateRotation(free,1,NO,NO);
     rotateDisplay(0);
     assert(!calls);
@@ -42,8 +42,8 @@ int main(void){ @autoreleasepool {
     updateRotation(free,1,YES,NO);
     stamp+=1;
     updateRotation(free,1,NO,NO);
-    assert([hint containsString:@"方向未变"] && calls==2);
+    assert([hint isEqualToString:MirrorText(@"No change. Check Rotation Lock or the current app.")] && calls==2);
     updateRotation(free,1,YES,YES);
-    assert([hint containsString:@"没有接受"] && calls==2);
+    assert([hint isEqualToString:MirrorText(@"The device declined the rotation request")] && calls==2);
     puts("方向锁提示、排队取消、左右旋转、延迟反馈和失败不重放通过");
 } }

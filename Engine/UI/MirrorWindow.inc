@@ -250,12 +250,12 @@ static void createWindow(void){
     NSMenu *menu=[NSMenu new];
     NSMenuItem *application=[NSMenuItem new]; [menu addItem:application];
     NSMenu *appMenu=[NSMenu new]; application.submenu=appMenu;
-    [appMenu addItemWithTitle:[@"关于 " stringByAppendingString:MirrorApplicationName()] action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""].target=NSApp;
+    [appMenu addItemWithTitle:[NSString stringWithFormat:MirrorText(@"About %@"),MirrorApplicationName()] action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""].target=NSApp;
     [appMenu addItem:NSMenuItem.separatorItem];
-    [appMenu addItemWithTitle:[@"退出 " stringByAppendingString:MirrorApplicationName()] action:@selector(terminate:) keyEquivalent:@"q"].target=NSApp;
-    NSMenuItem *edit=[NSMenuItem new]; edit.title=@"编辑"; [menu addItem:edit];
-    NSMenu *editMenu=[[NSMenu alloc] initWithTitle:@"编辑"]; edit.submenu=editMenu;
-    NSArray *titles=@[@"剪切",@"复制",@"粘贴",@"全选"];
+    [appMenu addItemWithTitle:[NSString stringWithFormat:MirrorText(@"Quit %@"),MirrorApplicationName()] action:@selector(terminate:) keyEquivalent:@"q"].target=NSApp;
+    NSMenuItem *edit=[NSMenuItem new]; edit.title=MirrorText(@"Edit"); [menu addItem:edit];
+    NSMenu *editMenu=[[NSMenu alloc] initWithTitle:MirrorText(@"Edit")]; edit.submenu=editMenu;
+    NSArray *titles=@[MirrorText(@"Cut"),MirrorText(@"Copy"),MirrorText(@"Paste"),MirrorText(@"Select All")];
     NSArray *selectors=@[@"cut:",@"copy:",@"paste:",@"selectAll:"];
     NSArray *keys=@[@"x",@"c",@"v",@"a"];
     for(unsigned i=0;i<titles.count;i++){
@@ -264,28 +264,28 @@ static void createWindow(void){
     }
     [editMenu addItem:NSMenuItem.separatorItem];
     if(directKeyboard()){
-        NSMenuItem *next=[editMenu addItemWithTitle:@"切换 iPad 输入法" action:@selector(nextInputSource:) keyEquivalent:@"i"];
+        NSMenuItem *next=[editMenu addItemWithTitle:MirrorText(@"Switch iPad Keyboard") action:@selector(nextInputSource:) keyEquivalent:@"i"];
         next.keyEquivalentModifierMask=NSEventModifierFlagShift|NSEventModifierFlagCommand;
         next.target=view;
-        next.toolTip=@"在 iPad 上发送 Control 和空格键，切换已添加的语言键盘";
+        next.toolTip=MirrorText(@"Send Control-Space to your iPad to switch keyboards");
     } else {
-        NSMenuItem *inputItem=[editMenu addItemWithTitle:@"输入法" action:nil keyEquivalent:@""];
-        NSMenu *inputMenu=[[NSMenu alloc] initWithTitle:@"输入法"]; inputItem.submenu=inputMenu;
+        NSMenuItem *inputItem=[editMenu addItemWithTitle:MirrorText(@"Input Source") action:nil keyEquivalent:@""];
+        NSMenu *inputMenu=[[NSMenu alloc] initWithTitle:MirrorText(@"Input Source")]; inputItem.submenu=inputMenu;
         for(NSString *source in view.inputContext.keyboardInputSources){
             NSMenuItem *item=[inputMenu addItemWithTitle:[NSTextInputContext localizedNameForInputSource:source] ?: source
                 action:@selector(selectInputSource:) keyEquivalent:@""];
             item.representedObject=source; item.target=view;
         }
-        NSMenuItem *next=[editMenu addItemWithTitle:@"下一个输入法" action:@selector(nextInputSource:) keyEquivalent:@" "];
+        NSMenuItem *next=[editMenu addItemWithTitle:MirrorText(@"Next Input Source") action:@selector(nextInputSource:) keyEquivalent:@" "];
         next.keyEquivalentModifierMask=NSEventModifierFlagControl; next.target=view;
     }
     [view addControlMenuTo:menu];
     [view updateSession];
-    NSMenuItem *windowItem=[NSMenuItem new]; windowItem.title=@"窗口"; [menu addItem:windowItem];
-    NSMenu *windowMenu=[[NSMenu alloc] initWithTitle:@"窗口"]; windowItem.submenu=windowMenu;
-    [windowMenu addItemWithTitle:@"关闭" action:@selector(performClose:) keyEquivalent:@"w"].target=mirror.window;
-    [windowMenu addItemWithTitle:@"最小化" action:@selector(performMiniaturize:) keyEquivalent:@"m"].target=mirror.window;
-    [windowMenu addItemWithTitle:@"切换全屏幕" action:@selector(toggleFullScreen:) keyEquivalent:@""].target=mirror.window;
+    NSMenuItem *windowItem=[NSMenuItem new]; windowItem.title=MirrorText(@"Window"); [menu addItem:windowItem];
+    NSMenu *windowMenu=[[NSMenu alloc] initWithTitle:MirrorText(@"Window")]; windowItem.submenu=windowMenu;
+    [windowMenu addItemWithTitle:MirrorText(@"Close") action:@selector(performClose:) keyEquivalent:@"w"].target=mirror.window;
+    [windowMenu addItemWithTitle:MirrorText(@"Minimize") action:@selector(performMiniaturize:) keyEquivalent:@"m"].target=mirror.window;
+    [windowMenu addItemWithTitle:MirrorText(@"Toggle Full Screen") action:@selector(toggleFullScreen:) keyEquivalent:@""].target=mirror.window;
     NSApp.mainMenu=menu;
     [view setNeedsLayout:YES];
     CGSize size=mirror.display.info.nativeSize;
