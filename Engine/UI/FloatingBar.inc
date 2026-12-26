@@ -30,7 +30,7 @@
 - (void)mouseExited:(NSEvent *)event { _inside=NO; self.needsDisplay=YES; }
 - (void)drawRect:(NSRect)rect {
     BOOL light=self.lightColor!=nil;
-    CGFloat d=light?13:28;
+    CGFloat d=light?13:MIN(28,NSWidth(self.bounds));
     NSRect circle=NSMakeRect(NSMidX(self.bounds)-d/2,NSMidY(self.bounds)-d/2,d,d);
     if(light || ((_inside || self.highlighted) && self.enabled)){
         NSColor *fill=self.lightColor ?: [NSColor.labelColor colorWithAlphaComponent:self.highlighted ? .19 : .10];
@@ -69,7 +69,7 @@
 
 @implementation MirrorBar {
     __weak NSView *_target;
-    NSButton *_devices,*_newWindow,*_more;
+    NSButton *_devices,*_newWindow,*_more,*_macros;
     NSTextField *_name;
     NSTimer *_hideTimer;
     NSPoint _grab;
@@ -165,6 +165,11 @@
     _rotate=[self button:RotateLeft];
     _speaker=[self button:MuteAction];
     _more=[self button:MirrorCommandCount];
+    _macros=[self button:MirrorCommandCount];
+    _macros.action=@selector(showMacros:);
+    _macros.accessibilityLabel=MirrorText(@"Macros");
+    _macros.toolTip=MirrorText(@"Macros");
+    _macros.image=[NSImage imageWithSystemSymbolName:@"play.circle" accessibilityDescription:MirrorText(@"Macros")];
     _name=[NSTextField labelWithString:mirror.device.name ?: mirror.device.family];
     _name.font=[NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
     _name.lineBreakMode=NSLineBreakByTruncatingTail;
@@ -182,21 +187,24 @@
 }
 - (void)layout {
     [super layout];
-    CGFloat width=self.bounds.size.width,step=width<340?30:34;
+    CGFloat width=self.bounds.size.width;
     CGFloat left=71,right=width-7;
     _newWindow.hidden=width<330;
     _rotate.hidden=width<456;
+    // Keep the transport label and a usable drag region even on narrow phones.
+    CGFloat slots=6+!_newWindow.hidden+!_rotate.hidden;
+    CGFloat step=MIN(34,MAX(25,floor((width-140)/slots)));
     for(NSButton *button in @[_devices,_newWindow]){
         if(button.hidden) continue;
         button.frame=NSMakeRect(left,6,step,30); left+=step;
     }
-    for(NSButton *button in @[_switcher,_home,_more,_speaker,_rotate]){
+    for(NSButton *button in @[_switcher,_home,_more,_macros,_speaker,_rotate]){
         if(button.hidden) continue;
         right-=step;
         button.frame=NSMakeRect(right,6,step,30);
     }
     CGFloat space=MAX(0,right-left-4);
-    _name.hidden=space<74;
+    _name.hidden=space<54;
     _name.frame=NSMakeRect(left+2,21,space,17);
     _route.frame=NSMakeRect(left+2,_name.hidden?14:5,space,15);
 }

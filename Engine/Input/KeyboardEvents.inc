@@ -60,6 +60,7 @@
     return YES;
 }
 - (void)keyDown:(NSEvent*)event {
+    if([mirror.input.macros handleKey:event]) return;
     if(![self canSendKeyboard]) return;
     if([self handleVolumeArrow:event]) return;
     if(![self hasMarkedText] && !_notice.hidden) [_notice dismiss];
@@ -82,6 +83,7 @@
     [self queueHeldKeys:0];
 }
 - (void)flagsChanged:(NSEvent*)event {
+    if([mirror.input.macros handleFlags:event] || mirror.input.macros.playing) return;
     if(![self canSendKeyboard] || [self hasMarkedText]) return;
     if(event.keyCode==57){
         BOOL caps=(event.modifierFlags&NSEventModifierFlagCapsLock)!=0;

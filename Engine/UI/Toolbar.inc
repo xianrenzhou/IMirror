@@ -62,8 +62,13 @@
     return menu;
 }
 - (void)showMore:(NSButton *)sender {
+    [self popUpBarMenu:[self moreMenu] sender:sender];
+}
+- (void)showMacros:(NSButton *)sender {
+    [self popUpBarMenu:[mirror.input.macros.menu copy] sender:sender];
+}
+- (void)popUpBarMenu:(NSMenu *)menu sender:(NSButton *)sender {
     [_bar keepVisible];
-    NSMenu *menu=[self moreMenu];
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(NSMinX(sender.frame),-3) inView:_bar];
     [_bar deferHide:.4];
 }
@@ -165,6 +170,16 @@
             }
         }
     }
+    if(!mirror.input.macros){
+        NSURL *support=[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        IMMacroStore *store=[[IMMacroStore alloc] initWithRoot:[support URLByAppendingPathComponent:@"IMirror/Macros"]
+                                                       device:mirror.device.identifier];
+        mirror.input.macros=[[IMMacroController alloc] initWithStore:store];
+    }
+    [menu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *macros=[menu addItemWithTitle:MirrorText(@"Macros") action:nil keyEquivalent:@""];
+    macros.image=[NSImage imageWithSystemSymbolName:@"record.circle" accessibilityDescription:nil];
+    [mirror.input.macros installIn:main controls:macros];
 }
 
 - (void)toggleSoundLink:(NSMenuItem *)sender {

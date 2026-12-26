@@ -6,6 +6,7 @@
 #include "../Connection/ControlHealth.h"
 #include "../UI/DisplayGeometry.h"
 #include "../Input/InputQueue.h"
+#import "../Input/MacroController.h"
 #include "../Input/WheelMotion.h"
 #include "../Input/BoundedSender.h"
 #include "../Media/FrameCrop.h"
@@ -49,6 +50,7 @@ typedef struct {
     uint32_t displayID;
     pthread_mutex_t lock;
     InputQueue events;
+    IMMacroController *macros;
     BOOL stopping,sendersInitialized,shortcutPending;
     dispatch_queue_t queue;
     dispatch_group_t group;

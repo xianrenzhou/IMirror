@@ -228,7 +228,7 @@ static void checkBar(MirrorView *view,NSRect screen){
         [bar setFrameSize:NSMakeSize(width,barHeight)];
         [bar layoutSubtreeIfNeeded];
         NSMutableArray<NSView *> *visible=[NSMutableArray array];
-        BOOL more=NO,devices=NO,newWindow=NO;
+        BOOL more=NO,devices=NO,newWindow=NO,macros=NO;
         for(NSButton *button in bar.subviews){
             if(button.hidden) continue;
             assert(NSContainsRect(bar.bounds,button.frame));
@@ -237,13 +237,14 @@ static void checkBar(MirrorView *view,NSRect screen){
             if(![button isKindOfClass:NSButton.class]) continue;
             assert(button.image && button.accessibilityLabel.length>0);
             if(button.action==@selector(showMore:)) more=YES;
+            if(button.action==@selector(showMacros:)) macros=button.target==view;
             if(button.action!=@selector(performControl:)) continue;
             assert(button.target==view && button.tag>=0 && button.tag<MirrorCommandCount);
             assert([button.accessibilityLabel isEqual:MirrorText(bindings[button.tag].title)]);
             if(button.tag==ChooseDevice) devices=YES;
             if(button.tag==NewMirrorWindow) newWindow=YES;
         }
-        assert(more && devices && newWindow==(width>=330));
+        assert(macros && more && devices && newWindow==(width>=330));
         assert(!bar.home.hidden && !bar.switcher.hidden && !bar.speaker.hidden);
         assert(bar.rotate.hidden==(width<456));
         assert(bar.route.frame.size.width>=30);

@@ -8,7 +8,7 @@ deviceFlags=(-F"$developerFrameworks" -F"$developerFrameworks/CoreDevice.framewo
 engineFlags=("${deviceFlags[@]}" -F/Library/Apple/System/Library/PrivateFrameworks
     -F"$SDKROOT/System/Library/PrivateFrameworks" -framework RemoteXPC -lz
     -framework AudioToolbox -framework CoreAudio -framework AVFoundation -framework CoreMedia
-    -framework CoreVideo -framework QuartzCore -framework CoreImage -framework AppKit -framework ColorSync -framework IOKit)
+    -framework CoreVideo -framework QuartzCore -framework CoreImage -framework AppKit -framework Carbon -framework ColorSync -framework IOKit)
 mirrorSwiftSources=(Sources/App.swift Sources/*/*.swift)
 mirrorNativeSources=(Engine/*/*.m)
 objcFlags=(-Os -fobjc-arc -fblocks -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations)

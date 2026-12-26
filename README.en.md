@@ -35,6 +35,14 @@ IMirror follows your macOS language preferences at launch. It supports English, 
 
 Device addresses and window preferences stay on your Mac. Copy, paste and some iPhone text input use the clipboard. Enter sensitive information directly on your device. If it locks, unlock it there to resume.
 
+## Macros (4.4.1)
+
+Press **⇧⌘R** in the mirror window to record taps, holds, drags and scrolling. Press it again to save. Click **Set shortcut**, press a single key or key combination, then choose a repeat count or loop indefinitely. Click × to clear the binding. Shortcuts work only in the active mirror window. macOS can intercept some system shortcuts first. **Esc** stops playback. Uncheck **Macros → Show playback indicator for shortcuts** to hide the overlay during shortcut playback.
+
+Choose **Macros → your macro → Edit actions…** in the Mac menu bar or click the circular play button on the floating bar. You can change timing, tap positions, drag endpoints, scroll amounts and keystrokes. You can also insert taps, duplicate, delete or reorder actions. Use **Edit macro…** to change the name, shortcut or loop settings.
+
+Open the same app screen in the original orientation before playing. Macros use coordinates and cannot verify the frontmost app or screen. Keyboard recording requires a separate opt-in. Avoid sensitive input. Recordings stay on this Mac.
+
 ## Keyboard shortcuts
 
 | Action | Shortcut |

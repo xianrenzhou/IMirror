@@ -26,7 +26,7 @@ typedef struct {
     IPBKeyboardState keyboardState;
     uint64_t keyboardEpoch;
     NSInteger hostClipboardCount;
-    BOOL pasteFromHost;
+    BOOL pasteFromHost,fromMacro;
 } Event;
 
 static inline bool isScroll(Kind kind){ return kind>=ScrollPrecise && kind<=ScrollEnd; }
@@ -88,6 +88,18 @@ static inline bool inputAdvance(InputQueue *q,InputJob *out){
     q->head=(q->head+1)%PendingLimit;
     q->count--;
     q->activeBytes=out->text.length;
+    return true;
+}
+
+// Replay waits for an idle worker before every event. If the worker has
+// not taken ownership yet, withdraw that event without disturbing its
+// dispatch reservation or any outstanding text. A queued UP must still run.
+static inline bool inputWithdrawMacro(InputQueue *q){
+    if(q->count!=1) return false;
+    InputJob *job=&q->items[q->head];
+    if(!job->event.fromMacro || job->text || isEnd(job->event)) return false;
+    *job=(InputJob){0};
+    q->count=0;
     return true;
 }
 

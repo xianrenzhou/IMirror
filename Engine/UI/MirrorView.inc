@@ -46,6 +46,7 @@
 - (void)installControls;
 - (void)setFullScreenControls:(BOOL)fullScreen;
 - (void)showMore:(NSButton *)sender;
+- (void)showMacros:(NSButton *)sender;
 - (void)performControl:(id)sender;
 - (void)hideBar;
 - (BOOL)isDraggingBar;
@@ -134,6 +135,7 @@
     CGFloat height=MAX(1,MIN(300,self.bounds.size.height-58));
     _keypad.frame=NSMakeRect(MAX(0,self.bounds.size.width-width-12),MAX(0,self.bounds.size.height-height-12),width,height);
     [_notice placeIn:content];
+    [mirror.input.macros placeBadge:content];
     CGFloat sx=width/232,sy=height/300;
     _keypadTitle.frame=NSMakeRect(12*sx,12*sy,174*sx,20*sy);
     _keypadTitle.font=[NSFont systemFontOfSize:MAX(10,14*MIN(sx,sy)) weight:NSFontWeightMedium];
@@ -149,6 +151,7 @@
 - (void)viewDidChangeBackingProperties { [super viewDidChangeBackingProperties]; [self setNeedsLayout:YES]; }
 - (BOOL)performKeyEquivalent:(NSEvent*)event {
     if(self.window.attachedSheet) return NO;
+    if([mirror.input.macros handleKey:event]) return YES;
     NSEventModifierFlags flags=event.modifierFlags &
         (NSEventModifierFlagCommand|NSEventModifierFlagShift|NSEventModifierFlagControl|NSEventModifierFlagOption);
     NSString *key=event.charactersIgnoringModifiers.lowercaseString;

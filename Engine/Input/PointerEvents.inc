@@ -141,6 +141,7 @@ static void sendWheelStep(double now){
     }else mirror.input.scroll.motion=next;
 }
 - (void)scrollWheel:(NSEvent*)event {
+    [mirror.input.macros cancelModifierTap];
     double t=nowSec();
     if(!mirror.ready || mirror.closing || atomic_load(&mirror.failure)) return;
     if(controlPaused() || deviceNeedsAttention()) return;
@@ -195,6 +196,7 @@ static void sendWheelStep(double now){
 }
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { return [self startsWindowDrag:event]; }
 - (void)mouseDown:(NSEvent*)event {
+    [mirror.input.macros cancelModifierTap];
     double t=nowSec(),x,y; // real AppKit arrival, before conversion/submission
     if(mirror.input.pointer.wheelDragging) releaseMouse(t);
     if(!mirror.ready || mirror.closing || mirror.input.pointer.pressed || atomic_load(&mirror.failure)) return;

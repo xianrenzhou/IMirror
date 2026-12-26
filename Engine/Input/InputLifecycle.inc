@@ -52,6 +52,7 @@ static void releaseKeyboard(BOOL invalidate){
         .keyboardEpoch=atomic_load(&mirror.input.keyboardEpoch),.submit=nowSec()},nil);
 }
 static void releaseAllInput(void){
+    [mirror.input.macros interrupt];
     double time=nowSec();
     releaseMouse(time);
     releaseScroll(time);

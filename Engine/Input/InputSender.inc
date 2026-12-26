@@ -122,12 +122,12 @@ static void drainInput(void){
     }}
 }
 
-static void submitEvent(Event event,NSData *text){
+static BOOL enqueueInput(Event event,NSData *text){
     NSCAssert(NSThread.isMainThread,@"producer must run on main thread");
     pthread_mutex_lock(&mirror.input.lock);
     if(mirror.input.stopping || ((event.generation!=atomic_load(&mirror.input.generation) || atomic_load(&mirror.failure)) && !isEnd(event))){
         pthread_mutex_unlock(&mirror.input.lock);
-        return;
+        return NO;
     }
     Admission status=inputPush(&mirror.input.events,event,text,MirrorDevicePayloadLimit);
     if(status==InputAccepted && !mirror.input.events.running){
@@ -140,6 +140,15 @@ static void submitEvent(Event event,NSData *text){
         inputError(@"pending input queue overloaded");
     }
     if(status==InputTextFull) NSBeep();
+    return status==InputAccepted;
+}
+
+// Only live mirror input passes this boundary. A manual action takes over
+// after the replay's final UP. Replay never feeds back into the recorder.
+static void submitEvent(Event event,NSData *text){
+    IMMacroController *macros=mirror.input.macros;
+    if(macros.playing) [macros interrupt];
+    if(enqueueInput(event,text) && !text && macros.recording) [macros.recording capture:event];
 }
 
 static void submit(Kind kind,uint64_t gesture,uint64_t generation,double x,double y,double submitted){

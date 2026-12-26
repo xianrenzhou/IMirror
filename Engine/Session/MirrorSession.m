@@ -34,7 +34,6 @@ static MirrorSessionState mirror={
     .display={.quarter=-1}, .sound={.percent=100}
 };
 
-static const double BottomEdgeFraction=.02;
 static void mirrorNotice(NSString *symbol,NSString *message);
 static void mirrorVolumeNotice(int percent);
 static BOOL directKeyboard(void){ return mirror.device.capabilities.deviceKeyboard; }
@@ -85,6 +84,7 @@ void MirrorFinishSwitch(void){
 // crop implementations are independent translation units.
 #include "../UI/Display.inc"
 #include "../Media/FramePipeline.inc"
+#include "../Input/MacroController.inc"
 #include "../UI/MirrorView.inc"
 #include "../UI/MirrorWindow.inc"
 #include "../Connection/Handoff.inc"
@@ -118,6 +118,7 @@ static void tickSession(void){
         if(mirror.display.control.liveInput) checkLiveInput(nowSec(),received?last:0);
         if(mirror.route.observeUntil) updateHandoffInput(nowSec(),received?last:0,mirrorAudioSnapshot().lastDecoded);
         if(retry || mirror.display.layer.status==AVQueuedSampleBufferRenderingStatusFailed) presentLatest();
+        [mirror.input.macros tickAt:nowSec()];
         timingReport();
     }
     if(mirror.closing){

@@ -5,6 +5,8 @@
 #import <CoreGraphics/CoreGraphics.h>
 #include <math.h>
 
+static const double BottomEdgeFraction=.02;
+
 // Unit coordinates have a top-left origin. q counts visual left quarter-turns.
 // Device Hub capture: pointer is in presentation space, digitizer in native
 // space; q=1 maps pointer (x,y) back to native (1-y,x).

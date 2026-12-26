@@ -42,9 +42,9 @@ if [[ " $* " == *" --audio-output "* ]]; then
 fi
 runMirrorTest USBAddress -framework IOKit
 runMirrorTest InputQueue -fsanitize=undefined
-sessionSources=(Engine/Device/DeviceCommand.m Engine/Media/FrameCrop.m Engine/Media/MediaSession.m)
+sessionSources=(Engine/Input/ActionMacro.m Engine/Input/MacroStep.m Engine/Input/MacroShortcut.m Engine/Device/DeviceCommand.m Engine/Media/FrameCrop.m Engine/Media/MediaSession.m)
 runMirrorTest InputSender "${sessionSources[@]}" Engine/Media/AudioPlayer.m "${engineFlags[@]}"
-for name in PlaybackKey ControlRecovery; do
+for name in PlaybackKey ControlRecovery Macro; do
     runMirrorTest "$name" "${sessionSources[@]}" "${engineFlags[@]}"
 done
 # Exercise the real app resource lookup without changing system preferences.

@@ -62,6 +62,14 @@
 
 Swift 文件位于 `Sources/`，原生文件位于 `Engine/`，两者按职责分目录。每个 `.m` 文件独立编译。`.inc` 文件由所属的 `.m` 引入，例如 `MediaNegotiation.inc` 随 `MediaSession.m` 编译，窗口、手势和键盘回调随 `MirrorSession.m` 编译并共享该会话的私有状态。新增独立算法可参考 [FrameCrop.h](../Engine/Media/FrameCrop.h)，让调用方传入数据和状态，测试无需启动镜像。
 
+## 操作宏
+
+[ActionMacro.m](../Engine/Input/ActionMacro.m) 只编码相对时间、归一化触摸和滚动，以及显式选择录制的设备键盘报告。主线程在 `submitEvent` 入队成功后记录，回放直接调用 `enqueueInput`，不会再次录入。每个文件单独原子替换，加载时验证格式、时间顺序、动作配对和边界。按设备 UUID 隔离目录，沿用原有的设备独占锁。
+
+[MacroStep.m](../Engine/Input/MacroStep.m) 把触摸按下到抬起、滚动及惯性、按键按下到释放归为完整动作。[步骤编辑器](../Engine/UI/MacroStepEditor.inc) 使用独立副本，按录制时的方向显示坐标。保存时将等待时间和持续时间还原成事件时间线，转换回设备坐标，并复用录制文件的配对与边界检查。
+
+[MacroController.inc](../Engine/Input/MacroController.inc) 在会话时钟上调度。只有输入队列空闲时才提交下一条动作，按新会话重新分配手势编号与键盘代数。停止时在队列锁内撤掉尚未取走的动作，保留必要的抬起事件。已经开始的同步 HID 调用不能取消。中断后不补发后续操作。[MacroMenu.inc](../Engine/UI/MacroMenu.inc) 为悬浮栏和主菜单提供同一套入口。快捷键触发只经过镜像视图。编辑时，[快捷键输入框](../Engine/UI/MacroShortcutField.inc) 仅在按下设置按钮后临时接收该弹窗的本地事件，不注册全局键盘监听。[MacroShortcut.m](../Engine/Input/MacroShortcut.m) 按 Mac 键码和修饰键匹配，单独的修饰键在松开时触发。读取旧文件时把首版预设编号转换为键码，保存时写入第 2 版格式。
+
 ## 线程和资源
 
 - **视频**　媒体回调只保留最新一帧待显示的画面。帧、裁剪信息和截屏引用由同一把锁保护。主线程合并通知并提交画面，旧帧直接释放。iPhone 的显示和输入都以 `ipbInterfaceQuarter` 计算界面方向。只有界面发生旋转或显示几何变化时才结束现有手势并更新变换。仅传感器变化时不打断触控。
