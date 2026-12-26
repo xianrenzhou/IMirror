@@ -11,7 +11,7 @@
 | [标准版](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/IMirror-4.9.0.zip) | USB、标准 Wi-Fi | [校验值](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/SHA256SUMS) |
 | [AWDL 直连版](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/IMirror-4.9.0-AWDL.zip) | USB、标准 Wi-Fi、隔空播放直连 | [校验值](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/SHA256SUMS-AWDL) |
 
-[所有版本](https://github.com/xianrenzhou/IMirror/releases) · [更新记录](CHANGELOG.md) · [本地构建](#本地构建)
+[最新正式版](https://github.com/xianrenzhou/IMirror/releases/latest) · [所有版本](https://github.com/xianrenzhou/IMirror/releases) · [更新记录](CHANGELOG.md) · [本地构建](#本地构建)
 
 [![IMirror 中文演示，连接 iPad、同时控制两台设备、从 USB 切到 Wi-Fi、调整码率并在备忘录中输入](docs/media/IMirror-zh.webp)](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-zh.mp4)
 
@@ -19,7 +19,7 @@
 
 两台设备的实机画面经过合成。拔线后的等待时间已缩短，弱网卡顿和码率选择为操作示意。
 
-[使用指南与快捷键](docs/USAGE.md) · [架构与测试](docs/ARCHITECTURE.md) · [音频实验记录](docs/AUDIO_ROUTING.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+[使用指南与快捷键](docs/USAGE.md) · [架构与测试](docs/ARCHITECTURE.md) · [自动构建与发布](docs/RELEASING.md) · [音频实验记录](docs/AUDIO_ROUTING.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
 
 ## 使用条件
 

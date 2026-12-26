@@ -11,7 +11,7 @@ Control your iPhone and iPad from a Mac with a mouse, trackpad and keyboard. Con
 | [Standard](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/IMirror-4.9.0.zip) | USB and Wi-Fi | [Checksums](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/SHA256SUMS) |
 | [AWDL](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/IMirror-4.9.0-AWDL.zip) | USB, Wi-Fi and AirPlay Direct | [Checksums](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/SHA256SUMS-AWDL) |
 
-[All releases](https://github.com/xianrenzhou/IMirror/releases) · [Changelog](CHANGELOG.md) · [Build locally](#build-locally)
+[Latest release](https://github.com/xianrenzhou/IMirror/releases/latest) · [All releases](https://github.com/xianrenzhou/IMirror/releases) · [Changelog](CHANGELOG.md) · [Build locally](#build-locally)
 
 [![IMirror demo showing two devices, the switch from USB to Wi-Fi, bitrate selection and typing in Notes](docs/media/IMirror-en.webp)](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-en.mp4)
 
@@ -19,7 +19,7 @@ Control your iPhone and iPad from a Mac with a mouse, trackpad and keyboard. Con
 
 The two-device view combines recordings from real devices. The wait after unplugging USB is shortened. The video simulates network lag and illustrates changing the bitrate.
 
-[User guide](docs/USAGE.md) · [Architecture and tests](docs/ARCHITECTURE.md) · [Audio experiments](docs/AUDIO_ROUTING.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) (in Chinese)
+[User guide](docs/USAGE.md) · [Architecture and tests](docs/ARCHITECTURE.md) · [Builds and releases](docs/RELEASING.md#english) · [Audio experiments](docs/AUDIO_ROUTING.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) (in Chinese)
 
 ## Requirements
 
