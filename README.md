@@ -1,6 +1,6 @@
 # IMirror
 
-**简体中文** · [English](README.en.md)
+**简体中文** · [English](README.en.md) · [源码许可 MITNC-1.0](#许可与致谢)
 
 在 Mac 上用鼠标、触控板和键盘操作 iPhone 与 iPad。可以用 USB 或同一局域网连接同一台设备，也可以给不同设备各开一个窗口。移动设备上无需安装配套 App。
 
@@ -82,6 +82,12 @@ open build/IMirror.app
 
 ## 许可与致谢
 
-IMirror 的原创部分由 **xianrenzhou** 以 [MIT 许可证](LICENSE) 发布。镜像引擎改写自 [ipb 0.6.0](https://github.com/ipbtools/ipb/tree/8c227a10710dad479852aa0203de729fed57471b)，感谢 Borealin 和 ipbtools 贡献者。分发时请同时保留 [ipb 原始许可](Engine/LICENSE-ipb)。
+**xianrenzhou** 的 IMirror 原创部分采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)。源码公开可查。由于第 2 条排除了特定主体，该许可不符合 [OSI 开源定义第 5 条](https://opensource.org/osd)。
+
+- **使用与分发**　未被排除的用户可按许可使用、修改、分发和商用。分发时须保留版权和许可声明，并让再分发、再许可及衍生作品继续受第 2 条约束。
+- **Anthropic 相关限制**　Anthropic、其关联方及第 2 条列明的其他主体未获授权，不能依据本许可抓取本项目、训练模型或进行评测。用户不得向这些主体转授许可，或在明知对方身份的情况下向其提供本作品。独立用户为与 Anthropic 无关的自身目的使用本作品时，仍可自行选择工具。
+- **历史版本**　截至 [提交 9562c3e](https://github.com/xianrenzhou/IMirror/blob/9562c3e/LICENSE) 已按 MIT 发布的内容（含 4.2.0 发行包）仍适用当时的 MIT 许可。
+
+镜像引擎的部分代码改写自 [ipb 0.6.0](https://github.com/ipbtools/ipb/tree/8c227a10710dad479852aa0203de729fed57471b)。感谢 Borealin 和 ipbtools 贡献者。ipb 原有代码继续适用 [原始 MIT 许可](Engine/LICENSE-ipb)，分发时请一并保留。详见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
 IMirror 是独立项目，与 Apple Inc. 无隶属关系。应用依赖 CoreDevice、UniversalHID、RemoteXPC 等私有接口，系统升级可能导致功能失效。工程不附带 Apple 框架、Device Hub 或 Xcode。项目许可不涵盖这些组件或第三方商标。

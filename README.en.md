@@ -1,6 +1,6 @@
 # IMirror
 
-[简体中文](README.md) · **English**
+[简体中文](README.md) · **English** · [Source license MITNC-1.0](#license-and-credits)
 
 Control your iPhone and iPad from a Mac with a mouse, trackpad and keyboard. Connect over USB or Wi-Fi, or open a separate window for each device. You don’t need to install an app on the phone or tablet.
 
@@ -82,6 +82,12 @@ To install in `/Applications/IMirror.app`, close all mirror windows and run `./b
 
 ## License and credits
 
-Original IMirror code by **xianrenzhou** is available under the [MIT License](LICENSE). Parts of the mirroring engine are adapted from [ipb 0.6.0](https://github.com/ipbtools/ipb/tree/8c227a10710dad479852aa0203de729fed57471b) by Borealin and the ipbtools contributors. Keep the [original ipb license](Engine/LICENSE-ipb) with any redistribution.
+Original IMirror work by **xianrenzhou** is available under [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). This is a source-available license. Its exclusion of specific parties conflicts with [section 5 of the OSI Open Source Definition](https://opensource.org/osd).
+
+- **Use and distribution.** Eligible users may use, modify, distribute and sell the work under the license. Retain the copyright and permission notices and carry section 2 forward in redistributions, sublicenses and derivative works.
+- **Anthropic exclusion.** Section 2 grants no rights to Anthropic, its affiliates or the other parties it defines as excluded, including for crawling, training or evaluation. You may not sublicense or knowingly provide the work to those parties. Independent users may choose their tools for their own non-Anthropic purposes. That choice grants Anthropic no rights.
+- **Earlier versions.** Material already published under MIT through [commit 9562c3e](https://github.com/xianrenzhou/IMirror/blob/9562c3e/LICENSE), including the 4.2.0 release, remains available under its original MIT terms.
+
+Parts of the mirroring engine are adapted from [ipb 0.6.0](https://github.com/ipbtools/ipb/tree/8c227a10710dad479852aa0203de729fed57471b) by Borealin and the ipbtools contributors. The upstream code retains its [original MIT license](Engine/LICENSE-ipb). Include that notice when redistributing it. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 IMirror is an independent project unaffiliated with Apple Inc. Private interfaces including CoreDevice, UniversalHID and RemoteXPC can change with system updates. IMirror does not include Apple frameworks, Device Hub or Xcode. Its license does not cover those components or third-party trademarks.

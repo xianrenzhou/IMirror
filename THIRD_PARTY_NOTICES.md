@@ -15,7 +15,9 @@ Copyright (c) 2026 Borealin and ipbtools contributors
 | `bounded_sender.h`、`keyboard_input.h` | `Engine/Input/BoundedSender.h`、`Engine/Input/KeyboardInput.h` |
 | `display_geometry.h` | `Engine/UI/DisplayGeometry.h` 中的显示信息解析与坐标变换 |
 
-源码中的 `LICENSE` 适用于 IMirror 原创部分，`Engine/LICENSE-ipb` 保留 ipb 的原始声明。构建时会把两份许可和本文件一起复制到 `IMirror.app/Contents/Resources/`，许可文件名分别为 `LICENSE` 和 `LICENSE-ipb`。
+IMirror 的原创部分采用 MITNC-1.0（`LicenseRef-MITNC-1.0`），见根目录的 `LICENSE`。ipb 原有代码继续适用上游 MIT 许可，见 `Engine/LICENSE-ipb`。构建时会把两份许可和本文件一起复制到 `IMirror.app/Contents/Resources/`，许可文件名分别为 `LICENSE` 和 `LICENSE-ipb`。
+
+Original IMirror work is covered by MITNC-1.0 (`LICENSE`). The original ipb code remains under the upstream MIT license (`LICENSE-ipb` in the app bundle).
 
 ## 协议资料与测试工具
 
