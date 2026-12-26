@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 xianrenzhou
+# Upstream CMake overwrites PKG_CONFIG_PATH. Select only the two
+# prefixes requested by the builder, including for transitive lookups.
+set -eu
+export PKG_CONFIG_LIBDIR="${RECEIVER_PKG_DIRS:?missing receiver pkg-config directories}"
+export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"
+exec "${RECEIVER_PKG_CONFIG:?missing pkg-config implementation}" "$@"

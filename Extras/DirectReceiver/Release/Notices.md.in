@@ -1,0 +1,30 @@
+# IMirror @VERSION@ (@BUILD@) · AWDL
+
+## 简体中文
+
+标准版的主程序与独立的 DirectReceiver 一起提供。标准 Wi-Fi 是默认方式。启用直连时，在「控制 → 无线模式」选择「隔空播放直连 (AWDL)」，再在 iPhone 或 iPad 的「控制中心 → 屏幕镜像」选择同名接收器。直连用于媒体，控制输入仍需原开发者配对通道。部分 App 会单独投放视频，控件仍在设备上。
+
+主程序原创部分使用 MITNC-1.0，ipb 代码保留 MIT。接收器作为单独进程运行，通过管道传输媒体和状态。接收器和对应的重建脚本按 GPL-3.0-only 提供，主程序的 MITNC 限制不适用于接收器及其依赖。可以按各自许可修改、重新链接和分发。完整对应源码、修改记录、替换方法与构建脚本可在同一版本的发布页免费下载，文件名为 IMirror-@VERSION@-AWDL-Receiver-Source.tar.gz。
+
+UxPlay 上游提示其使用的第三方 FairPlay 库法律地位尚不明确，见随附的上游声明。此版本未经 Apple 公证，不提供任何担保。
+
+## English
+
+The IMirror host works independently over USB and standard Wi-Fi. AirPlay Direct is optional. Select Controls → Wireless Mode → AirPlay Direct (AWDL), then select the receiver under Screen Mirroring on the paired device. Input stays on the paired developer connection. Some players send video only and keep controls on the device.
+
+The original host code uses MITNC-1.0. The ipb code retains MIT. See LICENSE and LICENSE-ipb in the parent Resources directory of the app. DirectReceiver is a separate executable with a pipe interface for media and status. It does not link to the host. The receiver and its build and repackaging scripts are provided under GPL-3.0-only, copyright (c) 2026 xianrenzhou for original contributions. The host's MITNC terms do not apply to the receiver, the receiver source kit, or third-party components. Their respective licenses apply. You may modify, debug, relink and replace the receiver under those licenses. There is no warranty. The app is ad hoc signed and not notarized by Apple.
+
+Free corresponding source, modification records and relinking instructions are available beside the binaries in the same release.
+
+[IMirror-@VERSION@-AWDL-Receiver-Source.tar.gz](https://github.com/@REPOSITORY@/releases/download/v@VERSION@/IMirror-@VERSION@-AWDL-Receiver-Source.tar.gz)
+
+[Release and host source](https://github.com/@REPOSITORY@/releases/tag/v@VERSION@)
+
+## Receiver components and changes
+
+- [UxPlay](https://github.com/FDH2/UxPlay/tree/@UXPLAY@) at @UXPLAY@. The upstream project uses GPLv3 or later, with LGPL-2.1-or-later library files and other individual notices. We use its library code with a different entry point and build system. On 2026-12-27 xianrenzhou adapted the two listeners in lib/httpd.c and lib/raop_rtp_mirror.c using DirectReceiver/scope.py for AWDL peer admission. The upstream archive is unmodified.
+- PlayFair carries the GPLv3 text. The fairplay_v2 code carries LGPL-2.1-or-later notices. Upstream flags uncertainty about the legal status of a third-party FairPlay library. See UxPlay-Disclaimer-and-Authors.md and [the upstream notice](https://github.com/FDH2/UxPlay/blob/@UXPLAY@/README.md#disclaimer).
+- llhttp and the SRP files carry MIT notices. See llhttp-MIT.txt and SRP-MIT.txt.
+- [libplist @LIBPLIST@](https://github.com/libimobiledevice/libplist/releases/tag/@LIBPLIST@) including libcnary, statically linked, LGPL-2.1-or-later with separately licensed parts including jsmn and time64 under MIT. See the libplist and libcnary notices.
+- [OpenSSL @OPENSSL@](https://github.com/openssl/openssl/releases/tag/openssl-@OPENSSL@) libcrypto, statically linked, Apache-2.0 with additional notices. See the OpenSSL files.
+- All original notices in the source files remain in the corresponding source. The macOS system library is provided by the operating system.

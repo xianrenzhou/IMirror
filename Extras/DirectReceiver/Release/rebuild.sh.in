@@ -1,0 +1,64 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 xianrenzhou
+# Offline rebuild of the standalone receiver for IMirror @VERSION@.
+set -euo pipefail
+if [[ -n "${RECEIVER_OUTPUT_DIR:-}" ]]; then
+    mkdir -p "$RECEIVER_OUTPUT_DIR"
+    RECEIVER_OUTPUT_DIR="$(cd "$RECEIVER_OUTPUT_DIR" && pwd)"
+fi
+cd "$(dirname "$0")"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+export MACOSX_DEPLOYMENT_TARGET=@TARGET@
+[[ "$(uname -m)" == arm64 ]]
+for t in cmake pkg-config python3 make perl; do command -v "$t" >/dev/null; done
+shasum -a 256 -c ARCHIVE-SHA256SUMS
+work=$(mktemp -d /private/tmp/DirectReceiver.XXXXXXXX)
+echo "Build directory and files for relinking are kept in $work"
+pkg="$work/local"
+mkdir -p "$pkg" "$work/source"
+jobs="${JOBS:-6}"
+if [[ -z "${OPENSSL_PREFIX:-}" ]]; then
+    tar -xf archives/openssl-@OPENSSL@.tar.gz -C "$work"
+    (cd "$work/openssl-@OPENSSL@"
+     perl ./Configure darwin64-arm64-cc --prefix="$pkg" --libdir=lib --openssldir=/etc/ssl \
+        no-shared no-module no-tests no-autoload-config no-ssl3 no-ssl3-method no-zlib enable-ec_nistp_64_gcc_128
+     make -j"$jobs" build_libs
+     make install_dev)
+    OPENSSL_PREFIX="$pkg"
+fi
+if [[ -z "${LIBPLIST_PREFIX:-}" ]]; then
+    tar -xf archives/libplist-@LIBPLIST@.tar.bz2 -C "$work"
+    (cd "$work/libplist-@LIBPLIST@"
+     ./configure --prefix="$pkg" --disable-shared --enable-static --without-cython --disable-silent-rules
+     make
+     make install)
+    LIBPLIST_PREFIX="$pkg"
+fi
+crypto="$OPENSSL_PREFIX/lib/libcrypto.a"
+plist="$LIBPLIST_PREFIX/lib/libplist-2.0.a"
+test -f "$crypto" && test -f "$plist" || { echo "Missing static library" >&2; exit 1; }
+export RECEIVER_PKG_CONFIG="$(command -v pkg-config)"
+export RECEIVER_PKG_DIRS="$OPENSSL_PREFIX/lib/pkgconfig:$LIBPLIST_PREFIX/lib/pkgconfig"
+./pkg-config --atleast-version=3.0 openssl
+./pkg-config --modversion openssl libplist-2.0
+tar -xf archives/UxPlay-@UXPLAY@.tar.gz --strip-components=1 -C "$work/source"
+cp DirectReceiver/{CMakeLists.txt,receiver.c} "$work/source/"
+python3 DirectReceiver/scope.py "$work/source/lib"
+for file in httpd.c raop_rtp_mirror.c; do
+    printf '\n/* Modified by xianrenzhou on 2026-12-27 for DirectReceiver. Check the AWDL peer before admitting a socket. */\n' >> "$work/source/lib/$file"
+done
+cmake -S "$work/source" -B "$work/out" -G 'Unix Makefiles' \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release \
+    -DPKG_CONFIG_EXECUTABLE="$PWD/pkg-config" -DPKG_CONFIG_USE_CMAKE_PREFIX_PATH=FALSE -DCMAKE_C_FLAGS="-I$OPENSSL_PREFIX/include" \
+    -DCMAKE_PREFIX_PATH="$OPENSSL_PREFIX;$LIBPLIST_PREFIX" \
+    -DLIBCRYPTO="$crypto" -DLIBPLIST="$plist"
+cmake --build "$work/out" --parallel "$jobs"
+codesign --force --sign - --options runtime --timestamp=none "$work/out/DirectReceiver"
+codesign --verify --strict "$work/out/DirectReceiver"
+otool -L "$work/out/DirectReceiver"
+printf 'Receiver ready at %s\n' "$work/out/DirectReceiver"
+if [[ -n "${RECEIVER_OUTPUT_DIR:-}" ]]; then
+    install -m 755 "$work/out/DirectReceiver" "$RECEIVER_OUTPUT_DIR/DirectReceiver"
+fi

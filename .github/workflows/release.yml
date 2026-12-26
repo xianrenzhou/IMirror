@@ -1,0 +1,81 @@
+name: Build and release IMirror
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore:
+      - 'docs/**'
+      - 'README*.md'
+      - 'CHANGELOG.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: imirror-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  build:
+    name: Test and package both editions
+    if: github.event.deleted != true
+    runs-on: xcode-27
+    outputs:
+      package: ${{ steps.artifacts.outputs.artifact-id }}
+    timeout-minutes: 40
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '27.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check version and prepare release notes
+        shell: bash
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            args=(--tag "$GITHUB_REF_NAME")
+          fi
+          python3 Tools/Release/metadata.py --notes "$RUNNER_TEMP/Release.md" "${args[@]}"
+      - name: Check Xcode and Apple device frameworks
+        run: bash Tools/Release/preflight.sh
+      - name: Run device-free regression suite
+        run: bash test.sh
+      - name: Build signed apps and verify receiver source kit
+        run: |
+          bash Tools/Release/package.sh dist
+          cp "$RUNNER_TEMP/Release.md" dist/
+          cat dist/Release.md >> "$GITHUB_STEP_SUMMARY"
+      - id: artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: IMirror-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    name: Publish verified tag
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.package }}
+          merge-multiple: true
+          path: dist/
+      - name: Publish only after all five remote checksums match
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash Tools/Release/publish.sh dist

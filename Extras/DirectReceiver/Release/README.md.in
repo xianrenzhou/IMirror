@@ -1,0 +1,53 @@
+# DirectReceiver · IMirror @VERSION@ (@BUILD@)
+
+[许可、版权与改动说明 · Licenses, credits and changes](Notices/README.md)
+
+## 中文
+
+这是 AWDL 接收器的对应源码。普通用户请下载同一 Release 的 IMirror-@VERSION@-AWDL.zip。这里的接收器、构建及打包脚本适用 GPL-3.0-only。上游依赖保留各自许可。主程序的 MITNC 条款不适用于此包。
+
+在 Apple 芯片 Mac 上安装 Xcode 27、CMake、pkg-config、Python 3、Perl 和 make 后，在本目录执行下方命令即可离线构建。脚本校验并解开随附的上游源码，在临时目录中编译，打印接收器路径并保留构建目录。要替换静态库，将自编译库的安装前缀传给 LIBPLIST_PREFIX 或 OPENSSL_PREFIX。要修改上游源文件，可以解包修改并以相同目录结构重新压缩，然后更新 ARCHIVE-SHA256SUMS。打包脚本接收原版应用路径、新接收器路径和一个尚不存在的输出目录，生成新的临时签名应用。不会修改正在使用的应用或配对信息。
+
+## Rebuild offline
+
+This is the corresponding source for the standalone receiver. Its original code, build and packaging scripts are GPL-3.0-only. See [COPYING](DirectReceiver/COPYING). Third-party licenses are retained. No IMirror host license applies to this kit.
+
+Use an Apple silicon Mac with Xcode 27, CMake, pkg-config, Python 3, Perl and make. Work in a writable directory with a path without spaces. The script needs no network or elevated privileges.
+
+    shasum -a 256 -c ARCHIVE-SHA256SUMS
+    bash rebuild.sh
+
+The script prints the retained build directory and the resulting path ending in out/DirectReceiver. The directory contains the modified source, static libraries, objects and CMake link commands. No Apple signing identity is needed. The default offline build compiles the included library sources. Compiler versions, library build options, paths and signatures can affect the resulting bytes.
+
+## Rebuild with existing or modified libraries
+
+To use existing static libraries instead of the bundled libplist @LIBPLIST@ and OpenSSL @OPENSSL@ sources, supply both installation prefixes. The pkg-config wrapper keeps headers and libraries on the same version. For Homebrew builds use the command below.
+
+    LIBPLIST_PREFIX="$(brew --prefix libplist)" OPENSSL_PREFIX="$(brew --prefix openssl@3)" bash rebuild.sh
+
+You can use your own compatible static libraries. Use prefixes containing include, lib and lib/pkgconfig. To modify libplist, extract archives/libplist-@LIBPLIST@.tar.bz2, edit the source and run the following commands from the extracted libplist directory. Use an absolute path for the installation prefix.
+
+    ./configure --prefix="$PWD/local" --without-cython --enable-static --disable-shared
+    make
+    make install
+
+Back in this kit, set LIBPLIST_PREFIX to that local directory and run rebuild.sh again. Likewise set OPENSSL_PREFIX for a replacement OpenSSL with its libraries in lib. An omitted prefix rebuilds that dependency from the included archive. To change UxPlay directly, modify and repack its source archive with the same top-level directory, adjust the patch script if needed and regenerate ARCHIVE-SHA256SUMS using the command below.
+
+    shasum -a 256 archives/* > ARCHIVE-SHA256SUMS
+
+## Install a replacement in a local copy
+
+Unpack the standard IMirror-@VERSION@.zip into an empty directory or build the [v@VERSION@ host](https://github.com/@REPOSITORY@/tree/v@VERSION@) with its top-level build.sh. Substitute the real paths below. The output directory must not exist. The script creates a separate copy and signs it locally. No signing keys, personal files or pairing data are needed.
+
+    bash assemble.sh /path/to/IMirror.app /path/to/out/DirectReceiver /path/to/new-output
+    codesign --verify --deep --strict /path/to/new-output/IMirror.app
+
+Both variants use the same host code. The AWDL bundle receives a new ad hoc signature. To create an archive, run the following command in the new output directory.
+
+    ditto -c -k --keepParent --norsrc --noextattr --noqtn IMirror.app IMirror-@VERSION@-AWDL.zip
+
+## Source provenance
+
+- DirectReceiver contains the receiver sources from [IMirror v@VERSION@](https://github.com/@REPOSITORY@/tree/v@VERSION@/Extras/DirectReceiver). Run the top-level rebuild.sh in this kit.
+- UxPlay is an unmodified GitHub source archive of commit @UXPLAY@. The rebuild script applies the listener changes and marks the two changed files with a dated notice. See Notices/README.md for details and the upstream disclaimer.
+- [libplist source](https://github.com/libimobiledevice/libplist/releases/download/@LIBPLIST@/libplist-@LIBPLIST@.tar.bz2) and [OpenSSL source](https://github.com/openssl/openssl/releases/download/openssl-@OPENSSL@/openssl-@OPENSSL@.tar.gz) are included unmodified in archives.

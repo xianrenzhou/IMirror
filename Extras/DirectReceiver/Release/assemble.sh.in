@@ -1,0 +1,25 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 xianrenzhou
+# Build a new local bundle without running or replacing any installed copy.
+set -euo pipefail
+if [[ $# != 3 ]]; then
+    echo "Usage: bash assemble.sh /path/to/IMirror.app /path/to/DirectReceiver /path/to/new-output-directory" >&2
+    exit 2
+fi
+base="$(cd "$(dirname "$0")" && pwd)"
+test -x "$2"
+test "$(plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist")" = dev.localfirst.iPadMirror
+test "$(plutil -extract CFBundleShortVersionString raw "$1/Contents/Info.plist")" = @VERSION@
+test "$(plutil -extract CFBundleVersion raw "$1/Contents/Info.plist")" = @BUILD@
+mkdir "$3"
+app="$3/IMirror.app"
+ditto --norsrc --noextattr --noqtn "$1" "$app"
+contents="$app/Contents"
+mkdir -p "$contents/Helpers"
+install -m 755 "$2" "$contents/Helpers/DirectReceiver"
+cp "$base/Notices/UxPlay-GPL-3.0.txt" "$contents/Resources/UxPlay-LICENSE"
+ditto --norsrc --noextattr --noqtn "$base/Notices" "$contents/Resources/DirectReceiver-Notices"
+codesign --force --sign - --options runtime --timestamp=none "$contents/Helpers/DirectReceiver"
+codesign --force --sign - --options runtime --timestamp=none "$app"
+codesign --verify --deep --strict --verbose=2 "$app"
