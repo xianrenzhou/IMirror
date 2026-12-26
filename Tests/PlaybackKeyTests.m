@@ -1,13 +1,7 @@
 // White-box integration: verify the real AudioQueue level without starting it.
 #include "../Engine/Media/AudioPlayer.m"
 #include "../Engine/Media/MediaSession.h"
-static bool desktopForTest=true;
-#define mirrorDesktopProfile() desktopForTest
-static int32_t negotiatedForTest(void){return desktopForTest?60:6;}
-#define mirrorNegotiatedMbps() negotiatedForTest()
 #include "../Engine/Session/MirrorSession.m"
-#undef mirrorDesktopProfile
-#undef mirrorNegotiatedMbps
 #include <assert.h>
 // Keep the input queue stopped and capture the records it would have sent locally.
 int MirrorSendReport(const void *p,const uint8_t *d,uint32_t s){abort();}
@@ -105,7 +99,7 @@ static void checkDrag(MirrorView *view,MirrorBar *bar,DragTestWindow *window){
 }
 static void checkFullScreenControls(MirrorView *view,MirrorBar *bar,NSMenu *controls){
     NSWindow *window=view.window,*panel=bar.window;
-    MirrorDelegate *delegate=[MirrorDelegate new];
+    MirrorDelegate *delegate=makeMirrorDelegate(window,view);
     NSNotification *transition=[NSNotification notificationWithName:NSWindowWillEnterFullScreenNotification object:window];
     MirrorTransport route=mirror.route.transport;
     unsigned before=mirror.input.events.count;
@@ -222,7 +216,7 @@ static void checkBar(MirrorView *view,NSRect screen){
         }
     }
     puts("窗口放大、320×693 贴顶、横竖屏、上下及左右排列显示器的悬浮栏间距通过");
-    MirrorBar *bar=[[MirrorBar alloc] initWithTarget:view];
+    MirrorBar *bar=[[MirrorBar alloc] initWithTarget:view name:(mirror.device.name ?: mirror.device.family) closing:^BOOL{ return mirror.closing; }];
     for(NSNumber *size in @[@264,@268,@280,@329,@330,@340,@375,@455,@456,@620]){
         CGFloat width=size.doubleValue;
         [bar setFrameSize:NSMakeSize(width,barHeight)];
@@ -254,7 +248,7 @@ static void checkBar(MirrorView *view,NSRect screen){
 static void checkNotices(void){
     mirrorSetFamily(&mirror.device,@"iPhone");
     mirror.window=makeMirrorWindow(NSMakeRect(0,0,280,606));
-    MirrorView *v=[[MirrorView alloc] initWithFrame:mirror.window.contentView.bounds];
+    MirrorView *v=makeMirrorView(mirror.window.contentView.bounds);
     mirror.window.contentView=v;
     [v layoutSubtreeIfNeeded];
     MirrorNoticeView *notice=v.notice;
@@ -303,7 +297,7 @@ static void checkVideoRates(MirrorView *view,NSMenu *menu,int32_t current){
         assert((item.state==NSControlStateValueOn)==(item.tag==current));
         [NSApp sendAction:item.action to:item.target from:item];
         BOOL change=item.tag!=current;
-        assert(mirror.route.pending==change && MirrorRequestedVideoMbps()==(change?item.tag:0));
+        assert(mirror.route.pending==change && mirror.route.requestedMbps==(change?item.tag:0));
         if(change) assert(![view validateUserInterfaceItem:item]);
         mirror.route.pending=NO; mirror.route.requestedMbps=0;
     }
@@ -311,10 +305,12 @@ static void checkVideoRates(MirrorView *view,NSMenu *menu,int32_t current){
     NSMenuItem *quality=[menu itemWithTitle:current>=20?MirrorText(@"Switch to Smooth"):MirrorText(@"Switch to HD")];
     assert(quality && !quality.hidden && quality.target==view && [view validateUserInterfaceItem:quality]);
     [NSApp sendAction:quality.action to:quality.target from:quality];
-    assert(mirror.route.pending && MirrorRequestedVideoMbps()==(current>=20?6:60));
+    assert(mirror.route.pending && mirror.route.requestedMbps==(current>=20?6:60));
     mirror.route.pending=NO; mirror.route.requestedMbps=0;
 }
 int main(void){@autoreleasepool{
+    mirror.input.services=inputServices();
+    mirror.source=(MirrorMediaSource){.desktop=YES,.negotiatedMbps=60,.socket=-1};
     [NSApplication sharedApplication];
     NSString *expected=NSProcessInfo.processInfo.environment[@"IMIRROR_TEST_LANGUAGE"];
     if(expected){
@@ -331,7 +327,7 @@ int main(void){@autoreleasepool{
         .mChannelsPerFrame=2,.mFormatFlags=kLinearPCMFormatFlagIsSignedInteger|kAudioFormatFlagIsPacked,
         .mBitsPerChannel=16,.mBytesPerFrame=4,.mBytesPerPacket=4,.mFramesPerPacket=1};
     assert(AudioQueueNewOutput(&pcm,completedAudio,NULL,NULL,NULL,0,&audio.output)==noErr);
-    MirrorView *v=[[MirrorView alloc] initWithFrame:NSMakeRect(0,0,600,400)];
+    MirrorView *v=makeMirrorView(NSMakeRect(0,0,600,400));
     __block unsigned decisions=0;
     mirror.chooseDevice=^(NSWindow *parent,BOOL separate){ decisions=decisions*10+(separate?2:1); };
     [v performAction:ChooseDevice];
@@ -458,12 +454,28 @@ int main(void){@autoreleasepool{
     checkFullScreenControls(v,bar,controls);
     NSRect saved=mirror.window.frame;
     [v setValue:@NO forKey:@"meterEnabled"];
+    mirror.frames.bufferKey=[@"IMirrorTest." stringByAppendingString:NSUUID.UUID.UUIDString];
+    mirror.frames.buffering=YES;
     for(NSString *linkType in @[MirrorText(@"Wi-Fi"),@"USB",MirrorText(@"Wi-Fi")]){
         MirrorTransport live=[linkType isEqual:@"USB"]?MirrorTransportWired:MirrorTransportNetwork;
         MirrorUpdateTransport(mirror.device.identifier,live,YES);
         assert(!mirror.route.pending && mirror.route.transport==live && !mirror.closing);
         assert([bar.route.stringValue isEqual:linkType] && [mirror.window.subtitle isEqual:linkType]);
         assert(NSEqualRects(saved,mirror.window.frame) && mirror.input.events.count==before && oldLevel==mirror.sound.percent);
+        BOOL wireless=live==MirrorTransportNetwork;
+        assert(mirror.frames.pacer.adaptive==wireless);
+        NSMenuItem *buffer=[controls itemWithTitle:MirrorText(@"Adaptive Wi-Fi Buffering")];
+        assert(buffer && buffer.hidden==!wireless && [v validateUserInterfaceItem:buffer]==wireless);
+        if(wireless){
+            NSMenuItem *copy=[[v moreMenu] itemWithTitle:buffer.title];
+            assert(copy.state==NSControlStateValueOn);
+            [NSApp sendAction:copy.action to:copy.target from:copy];
+            assert(!mirror.frames.pacer.adaptive && buffer.state==NSControlStateValueOff);
+            assert([NSUserDefaults.standardUserDefaults boolForKey:mirror.frames.bufferKey]);
+            [NSApp sendAction:buffer.action to:buffer.target from:buffer];
+            assert(mirror.frames.pacer.adaptive && !mirror.route.pending);
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:mirror.frames.bufferKey];
+        }
         checkVideoRates(v,controls,60);
         checkVideoRates(v,[v moreMenu],60);
         assert(![v valueForKey:@"smoothHint"]);
@@ -490,9 +502,9 @@ int main(void){@autoreleasepool{
     }
     NSButton *hint=[v valueForKey:@"smoothHint"];
     [hint performClick:nil];
-    assert(mirror.route.pending && MirrorRequestedVideoMbps()==6 && mirror.input.events.count==before);
+    assert(mirror.route.pending && mirror.route.requestedMbps==6 && mirror.input.events.count==before);
     mirror.route.pending=NO; mirror.route.requestedMbps=0;
-    desktopForTest=false;
+    mirror.source.desktop=NO; mirror.source.negotiatedMbps=6;
     [v updateSession];
     assert(![v valueForKey:@"smoothHint"] && ![v valueForKey:@"meter"]);
     // A different negotiated rate is reflected when the new session builds its menus.

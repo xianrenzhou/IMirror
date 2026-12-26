@@ -1,16 +1,5 @@
 // A sheet-local capture button and a separate clear button: Return, Escape,
 // Tab and Delete are all available as shortcuts while the button is armed.
-@interface IMMacroShortcutField : NSStackView
-@property(nonatomic,readonly) NSInteger shortcut;
-@property(nonatomic,copy) void (^onChange)(NSInteger);
-@property(nonatomic,copy) NSString *invalidTitle,*emptyTitle;
-@property(nonatomic) NSInteger resetValue;
-@property(nonatomic,weak) NSButton *saveButton;
-@property(nonatomic,copy) BOOL (^isTaken)(NSInteger);
-- (instancetype)initWithShortcut:(NSInteger)value;
-- (void)finishCapture;
-@end
-
 @implementation IMMacroShortcutField {
     NSButton *_record,*_clear;
     id _monitor;

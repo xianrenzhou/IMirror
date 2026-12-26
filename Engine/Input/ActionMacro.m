@@ -7,6 +7,10 @@ static BOOL integerIn(NSNumber *n,NSInteger low,NSInteger high){
         n.integerValue==n.doubleValue;
 }
 static BOOL unit(NSNumber *n){ return n.doubleValue>=0 && n.doubleValue<=1; }
+static BOOL validID(NSString *s){
+    return [s isKindOfClass:NSString.class] && [[NSUUID alloc] initWithUUIDString:s]!=nil;
+}
+static BOOL validRadius(double radius){ return radius>=0 && radius<=IMMacroMaxJitterRadius; }
 
 // v1 uses explicit operation names. No arbitrary buttons, pasteboard reads,
 // device commands, host key codes, identifiers or absolute timestamps.
@@ -88,7 +92,7 @@ static BOOL decodeAction(NSArray *a,Event *out){
 - (instancetype)initWithQuarter:(NSInteger)quarter includeKeys:(BOOL)keys {
     if(!(self=[super init])) return nil;
     _quarter=quarter; _includeKeys=keys; _fileID=NSUUID.UUID.UUIDString;
-    _actions=[NSMutableArray array]; _interval=.5; _repetitions=1;
+    _actions=[NSMutableArray array]; _interval=.5; _repetitions=1; _enabled=YES;
     return self;
 }
 - (NSUInteger)count { return _actions.count; }
@@ -139,6 +143,7 @@ static BOOL decodeAction(NSArray *a,Event *out){
     IMActionMacro *m=[[IMActionMacro alloc] initWithQuarter:_quarter includeKeys:_includeKeys];
     m.fileID=_fileID; m.actions=[_actions mutableCopy]; m->_containsKeys=_containsKeys;
     m.name=_name; m.shortcut=_shortcut; m.interval=_interval; m.repetitions=_repetitions;
+    m.enabled=_enabled; m.groupID=_groupID; m.jitterRadius=_jitterRadius;
     return m;
 }
 - (IMActionMacro *)replacingEvents:(const Event *)events count:(NSUInteger)count {
@@ -153,11 +158,14 @@ static BOOL decodeAction(NSArray *a,Event *out){
     return m.complete?m:nil;
 }
 - (NSDictionary *)propertyList {
-    return @{@"version":@2,@"name":_name,@"quarter":@(_quarter),@"shortcut":@(_shortcut),
-             @"repetitions":@(_repetitions),@"interval":@(_interval),@"actions":_actions};
+    NSMutableDictionary *d=[@{@"version":@3,@"name":_name,@"quarter":@(_quarter),@"shortcut":@(_shortcut),
+        @"enabled":@(_enabled),@"jitterRadius":@(_jitterRadius),@"repetitions":@(_repetitions),
+        @"interval":@(_interval),@"actions":_actions} mutableCopy];
+    if(_groupID) d[@"groupID"]=_groupID;
+    return d;
 }
 + (instancetype)decode:(NSDictionary *)d fileID:(NSString *)fileID {
-    if(![d isKindOfClass:NSDictionary.class] || !integerIn(d[@"version"],1,2) ||
+    if(![d isKindOfClass:NSDictionary.class] || !integerIn(d[@"version"],1,3) ||
        ![d[@"name"] isKindOfClass:NSString.class] || ![d[@"name"] length] || [d[@"name"] length]>60 ||
        !integerIn(d[@"quarter"],0,3) || !integerIn(d[@"shortcut"],0,1<<24) ||
        !integerIn(d[@"repetitions"],0,999) || ![d[@"interval"] isKindOfClass:NSNumber.class] ||
@@ -170,6 +178,13 @@ static BOOL decodeAction(NSArray *a,Event *out){
         shortcut=IMShortcutFromPreset(shortcut);
     }
     if(!IMShortcutValid(shortcut)) return nil;
+    // Earlier recordings stay enabled, ungrouped and precise until edited.
+    if([d[@"version"] integerValue]==3){
+        if(!integerIn(d[@"enabled"],0,1) || ![d[@"jitterRadius"] isKindOfClass:NSNumber.class] ||
+           !validRadius([d[@"jitterRadius"] doubleValue]) || (d[@"groupID"] && !validID(d[@"groupID"]))) return nil;
+        m.enabled=[d[@"enabled"] boolValue]; m.groupID=d[@"groupID"];
+        m.jitterRadius=[d[@"jitterRadius"] doubleValue];
+    }
     m.fileID=fileID; m.name=d[@"name"]; m.shortcut=shortcut;
     m.interval=[d[@"interval"] doubleValue]; m.repetitions=[d[@"repetitions"] integerValue];
     for(NSArray *action in d[@"actions"]) if(![m append:action]) return nil;
@@ -177,14 +192,125 @@ static BOOL decodeAction(NSArray *a,Event *out){
 }
 @end
 
+@interface IMMacroGroup ()
+@property(nonatomic,copy,readwrite) NSString *identifier,*name;
+@property(nonatomic,readwrite) BOOL enabled;
+@end
+@implementation IMMacroGroup
+@end
+
+static NSString *groupName(NSString *name){
+    if(![name isKindOfClass:NSString.class]) return nil;
+    name=[name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if(!name.length || name.length>60 || [name rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].length) return nil;
+    return name;
+}
+
+enum { IMMacroFileLimit=8*1024*1024 };
 @implementation IMMacroStore {
-    NSURL *_directory;
+    NSURL *_directory,*_index;
 }
 - (instancetype)initWithRoot:(NSURL *)root device:(NSString *)identifier {
     NSUUID *device=identifier?[[NSUUID alloc] initWithUUIDString:identifier]:nil;
     if(!device || !root || !(self=[super init])) return nil;
     _directory=[root URLByAppendingPathComponent:device.UUIDString isDirectory:YES];
+    _index=[_directory URLByAppendingPathComponent:@"library.plist"];
+    [self readIndex];
     return self;
+}
+- (void)readIndex {
+    // Missing metadata is expected on upgrades. An unreadable or newer index
+    // must not silently reactivate shortcuts or be overwritten.
+    NSError *error=nil;
+    NSNumber *size=nil;
+    if(![_index getResourceValue:&size forKey:NSURLFileSizeKey error:&error]){
+        if([error.domain isEqual:NSCocoaErrorDomain] && error.code==NSFileReadNoSuchFileError){
+            _groups=@[]; _enabled=YES;
+        }
+        return;
+    }
+    if(size.integerValue>IMMacroFileLimit) return;
+    NSDictionary *d=[NSDictionary dictionaryWithContentsOfURL:_index error:nil];
+    if(!integerIn(d[@"version"],1,1) || !integerIn(d[@"enabled"],0,1) ||
+       ![d[@"groups"] isKindOfClass:NSArray.class]) return;
+    NSMutableArray *groups=[NSMutableArray array];
+    NSMutableSet *ids=[NSMutableSet set],*names=[NSMutableSet set];
+    for(NSDictionary *item in d[@"groups"]){
+        if(![item isKindOfClass:NSDictionary.class] || !validID(item[@"id"]) ||
+           !integerIn(item[@"enabled"],0,1)) return;
+        NSString *name=groupName(item[@"name"]);
+        if(!name || [ids containsObject:item[@"id"]] || [names containsObject:name.lowercaseString]) return;
+        [ids addObject:item[@"id"]]; [names addObject:name.lowercaseString];
+        IMMacroGroup *group=[IMMacroGroup new];
+        group.identifier=item[@"id"]; group.name=name; group.enabled=[item[@"enabled"] boolValue];
+        [groups addObject:group];
+    }
+    _groups=[groups copy]; _enabled=[d[@"enabled"] boolValue];
+}
+- (BOOL)write:(NSDictionary *)plist toURL:(NSURL *)url {
+    if(!_groups) return NO;
+    NSFileManager *fm=NSFileManager.defaultManager;
+    if(![fm createDirectoryAtURL:_directory withIntermediateDirectories:YES
+         attributes:@{NSFilePosixPermissions:@0700} error:nil]) return NO;
+    NSData *data=[NSPropertyListSerialization dataWithPropertyList:plist
+        format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    return data && data.length<=IMMacroFileLimit && [data writeToURL:url options:NSDataWritingAtomic error:nil];
+}
+- (BOOL)commitGroups:(NSArray<IMMacroGroup *> *)groups enabled:(BOOL)enabled {
+    NSMutableArray *items=[NSMutableArray array];
+    for(IMMacroGroup *group in groups){
+        [items addObject:@{@"id":group.identifier,@"name":group.name,@"enabled":@(group.enabled)}];
+    }
+    if(![self write:@{@"version":@1,@"enabled":@(enabled),@"groups":items} toURL:_index]) return NO;
+    _groups=[groups copy]; _enabled=enabled;
+    return YES;
+}
+- (BOOL)updateEnabled:(BOOL)enabled {
+    return [self commitGroups:_groups enabled:enabled];
+}
+- (IMMacroGroup *)groupForID:(NSString *)groupID {
+    if(groupID) for(IMMacroGroup *group in _groups) if([group.identifier isEqual:groupID]) return group;
+    return nil;
+}
+- (BOOL)nameAvailable:(NSString *)name except:(IMMacroGroup *)current {
+    if(!name) return NO;
+    for(IMMacroGroup *group in _groups){
+        if(group!=current && [group.name.lowercaseString isEqual:name.lowercaseString]) return NO;
+    }
+    return YES;
+}
+- (IMMacroGroup *)createGroup:(NSString *)name {
+    name=groupName(name);
+    if(![self nameAvailable:name except:nil]) return nil;
+    IMMacroGroup *group=[IMMacroGroup new];
+    group.identifier=NSUUID.UUID.UUIDString; group.name=name; group.enabled=YES;
+    return [self commitGroups:[_groups arrayByAddingObject:group] enabled:_enabled]?group:nil;
+}
+- (BOOL)renameGroup:(IMMacroGroup *)group name:(NSString *)name {
+    name=groupName(name);
+    if(![_groups containsObject:group] || ![self nameAvailable:name except:group]) return NO;
+    NSString *old=group.name;
+    group.name=name;
+    if([self commitGroups:_groups enabled:_enabled]) return YES;
+    group.name=old;
+    return NO;
+}
+- (BOOL)setGroup:(IMMacroGroup *)group enabled:(BOOL)enabled {
+    if(![_groups containsObject:group]) return NO;
+    BOOL old=group.enabled;
+    group.enabled=enabled;
+    if([self commitGroups:_groups enabled:_enabled]) return YES;
+    group.enabled=old;
+    return NO;
+}
+- (BOOL)removeGroup:(IMMacroGroup *)group {
+    if(![_groups containsObject:group]) return NO;
+    NSMutableArray *remaining=[_groups mutableCopy];
+    [remaining removeObject:group];
+    return [self commitGroups:remaining enabled:_enabled];
+}
+- (BOOL)canPlay:(IMActionMacro *)macro {
+    return _enabled && macro.enabled && (!macro.groupID || [self groupForID:macro.groupID].enabled);
 }
 - (NSURL *)file:(IMActionMacro *)m {
     return [[_directory URLByAppendingPathComponent:m.fileID] URLByAppendingPathExtension:@"plist"];
@@ -196,9 +322,12 @@ static BOOL decodeAction(NSArray *a,Event *out){
     for(NSURL *url in files){ @autoreleasepool {
         NSString *fileID=url.URLByDeletingPathExtension.lastPathComponent;
         NSNumber *size=nil;
-        if(![url.pathExtension isEqual:@"plist"] || ![[NSUUID alloc] initWithUUIDString:fileID] ||
-           ![url getResourceValue:&size forKey:NSURLFileSizeKey error:nil] || size.integerValue>8*1024*1024) continue;
+        if(![url.pathExtension isEqual:@"plist"] || !validID(fileID) ||
+           ![url getResourceValue:&size forKey:NSURLFileSizeKey error:nil] || size.integerValue>IMMacroFileLimit) continue;
         IMActionMacro *m=[IMActionMacro decode:[NSDictionary dictionaryWithContentsOfURL:url error:nil] fileID:fileID];
+        // Group IDs are never reused. Deleting a group atomically detaches all
+        // members without a potentially partial rewrite of their recordings.
+        if(m.groupID && _groups && ![self groupForID:m.groupID]) m.groupID=nil;
         if(m) [macros addObject:m];
     }}
     return [macros sortedArrayUsingComparator:^NSComparisonResult(IMActionMacro *a,IMActionMacro *b){
@@ -206,13 +335,11 @@ static BOOL decodeAction(NSArray *a,Event *out){
     }];
 }
 - (BOOL)save:(IMActionMacro *)m {
-    if(!m.complete || !m.name.length || !IMShortcutValid(m.shortcut)) return NO;
-    NSFileManager *fm=NSFileManager.defaultManager;
-    if(![fm createDirectoryAtURL:_directory withIntermediateDirectories:YES
-         attributes:@{NSFilePosixPermissions:@0700} error:nil]) return NO;
-    NSData *data=[NSPropertyListSerialization dataWithPropertyList:m.propertyList
-        format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-    return data && [data writeToURL:[self file:m] options:NSDataWritingAtomic error:nil];
+    if(!m.complete || !m.name.length || m.name.length>60 || !IMShortcutValid(m.shortcut) ||
+       m.quarter<0 || m.quarter>3 || m.repetitions<0 || m.repetitions>999 ||
+       !(m.interval>=.1 && m.interval<=60) || !validRadius(m.jitterRadius) ||
+       (m.groupID && ![self groupForID:m.groupID])) return NO;
+    return [self write:m.propertyList toURL:[self file:m]];
 }
 - (BOOL)remove:(IMActionMacro *)m {
     return [NSFileManager.defaultManager removeItemAtURL:[self file:m] error:nil];

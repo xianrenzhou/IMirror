@@ -3,6 +3,8 @@
 #include "FrameCrop.h"
 
 bool mirrorCropUseDisplay(FrameCrop *crop,CGSize native){
+    // A rotation update describes the physical digitizer, not an AirPlay sink.
+    if(crop->source==MirrorAirPlayFrame) return false;
     CGSize frame=crop->size;
     if((native.width>native.height)!=(frame.width>frame.height))
         native=CGSizeMake(native.height,native.width);
@@ -44,10 +46,14 @@ static BOOL nonBlack(const uint8_t *base,size_t stride,size_t x,size_t y,OSType 
         value>16 && (value-16)*255u>10u*219u : value>10;
 }
 
-void mirrorCropObserve(FrameCrop *crop,CGSize native,CVPixelBufferRef frame,double time){
+void mirrorCropObserve(FrameCrop *crop,CGSize native,CVPixelBufferRef frame,double time,MirrorFrameSource source){
     CGSize size=CGSizeMake(CVPixelBufferGetWidth(frame),CVPixelBufferGetHeight(frame));
-    if(!CGSizeEqualToSize(size,crop->size)){
-        *crop=(FrameCrop){.size=size,.seen=CGRectNull,.rect={CGPointZero,size},.started=time};
+    if(!CGSizeEqualToSize(size,crop->size) || crop->source!=source){
+        *crop=(FrameCrop){.size=size,.seen=CGRectNull,.rect={CGPointZero,size},.started=time,.source=source};
+        // AirPlay switches between screen and external-player aspect ratios.
+        // The decoded frame is already the visible region. Preserve subtitles
+        // and edges even if the first few frames happen to contain black bars.
+        if(source==MirrorAirPlayFrame){ useFullFrame(crop); return; }
         if(mirrorCropUseDisplay(crop,native)) return;
     }
     if(crop->frozen) return;

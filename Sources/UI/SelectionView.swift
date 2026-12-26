@@ -14,7 +14,7 @@ struct ReconnectView: View {
 }
 
 struct SelectionView: View {
-    @ObservedObject var model: DevicePicker
+    @ObservedObject var model: SessionCoordinator
     private var title: String {
         if model.launching { return MirrorText("Connecting to Device…") }
         if model.error != nil { return MirrorText("Can’t Start Mirroring") }
@@ -111,7 +111,7 @@ struct SelectionView: View {
 }
 
 private struct DeviceRow: View {
-    @ObservedObject var model: DevicePicker
+    @ObservedObject var model: SessionCoordinator
     let profile: DeviceProfile
     @State private var hovered = false
 
@@ -190,7 +190,7 @@ private struct DeviceRow: View {
 }
 
 private struct WirelessEditor: View {
-    let model: DevicePicker
+    let model: SessionCoordinator
     let profile: DeviceProfile
     @State var address: String
     @FocusState private var focused: Bool

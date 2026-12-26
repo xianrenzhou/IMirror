@@ -19,6 +19,12 @@ IMirror 的原创部分采用 MITNC-1.0（`LicenseRef-MITNC-1.0`），见根目�
 
 Original IMirror work is covered by MITNC-1.0 (`LICENSE`). The original ipb code remains under the upstream MIT license (`LICENSE-ipb` in the app bundle).
 
+## 可选的独立接收器
+
+[Extras/DirectReceiver](Extras/DirectReceiver/README.md) 中的接收器和构建脚本使用 [GPL-3.0-only](Extras/DirectReceiver/COPYING)。仅指定 `IMIRROR_AIRPLAY=1` 时构建。脚本取用 [UxPlay 的固定版本](https://github.com/FDH2/UxPlay/tree/026f9ba0a59d41002958e32f594c50d4be12c687)，在临时目录中加入 AWDL 接口检查，并链接本机的 libplist 和 OpenSSL libcrypto。各上游文件保留其原许可。此构建在应用资源中附带 `UxPlay-LICENSE`。发布含接收器的二进制包之前，应单独核对所有静态依赖、许可、对应源码及构建材料。
+
+The optional DirectReceiver process uses UxPlay at the revision linked above, libplist and OpenSSL libcrypto. Its sources and build glue under `Extras/DirectReceiver` are GPL-3.0-only. Upstream licenses remain in effect. The default build omits the receiver.
+
 ## 协议资料与测试工具
 
 下列项目用于核对协议字段、理解会话顺序或单独测试。当前应用不编译、链接、调用或随包分发它们。

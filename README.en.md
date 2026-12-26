@@ -4,6 +4,8 @@
 
 Control your iPhone and iPad from a Mac with a mouse, trackpad and keyboard. Connect over USB or Wi-Fi, or open a separate window for each device. You don’t need to install an app on the phone or tablet.
 
+The source is at **4.9.0**. The download below is 4.2.0. [Build locally](#build-locally) for macro groups, the virtual macro editor and adaptive Wi-Fi buffering. AirPlay Direct requires the [optional receiver](Extras/DirectReceiver/README.md).
+
 **[Download IMirror 4.2.0](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-4.2.0.zip)**　[All releases](https://github.com/xianrenzhou/IMirror/releases)　[Checksums](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/SHA256SUMS)
 
 [![IMirror demo showing two devices, the switch from USB to Wi-Fi, bitrate selection and typing in Notes](docs/media/IMirror-en.webp)](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-en.mp4)
@@ -32,14 +34,35 @@ IMirror follows your macOS language preferences at launch. It supports English, 
 2. Launch IMirror. It connects automatically when only one device is ready. Hold Option while launching to show the device list.
 3. For Wi-Fi, enable wireless debugging and connect both devices to the same local network. Wait a few seconds after the picture appears, then unplug USB. IMirror keeps the current stream if the tunnel stays active and reconnects otherwise.
 4. Open **Controls → Video Bitrate** to choose a limit between 2 and 60 Mbps. Changing the limit briefly reconnects the device. Press ⇧⌘P to see the actual frame rate and bitrate.
+5. **Controls → Adaptive Wi-Fi Buffering** is on by default. It adds up to 50 ms of video buffering during jitter and gradually removes it as delivery stabilizes. Turn it off for minimum latency. IMirror remembers your choice for each device and bypasses buffering on USB.
 
 Device addresses and window preferences stay on your Mac. Copy, paste and some iPhone text input use the clipboard. Enter sensitive information directly on your device. If it locks, unlock it there to resume.
 
-## Macros (4.4.1)
+## AirPlay Direct (4.8.1, optional build)
+
+Standard Wi-Fi remains the default. To try the direct receiver locally, install the [receiver dependencies](Extras/DirectReceiver/README.md) and run `IMIRROR_AIRPLAY=1 ./build.sh`. The default build and the 4.2.0 download above omit the receiver.
+
+1. Keep both devices on the same LAN and complete the pairing steps above. Choose **Controls → Wireless Mode → AirPlay Direct (AWDL)**. IMirror remembers the choice per device. Switching wireless modes reconnects the session.
+2. On the device, open **Control Center → Screen Mirroring** and select IMirror with the four digits shown in the window. On first pairing, check that the code field is visible and empty on your device. Click **Autofill Code** on your Mac or use the keypad below it.
+3. The AWDL label confirms a direct video connection. AirPlay negotiates video quality. Keyboard and touch events still use the existing paired connection. If setup times out, the device name differs or the receiver quits, IMirror attempts to return to Standard Wi-Fi.
+
+IMirror keeps a stable receiver name per device. It stores the receiver identity and the approved client public key in `~/Library/Application Support/IMirror/AirPlay/` on this Mac. The four-digit code is never saved. If both sides still recognize the pairing, subsequent connections can skip code entry. **Controls → Wireless Mode → Forget AirPlay Pairing…** removes just this device’s AirPlay registration and receiver identity. Developer pairing stays intact.
+
+AirPlay Direct requests a 16:9 external display. The window follows the incoming frame, so the aspect ratio can change between video playback and the device screen.
+
+Some players send only video to the Mac and keep playback controls on the device. When IMirror detects this change in aspect ratio, it shows a brief notice without interrupting playback. If the two screens differ, control playback on the device or choose **Controls → Wireless Mode → Standard Wi-Fi** to see the full interface. Avoid clicking blindly or running macros on the video.
+
+## Macros (4.7.0)
+
+Open **Macros** in the Mac menu bar. Each device keeps its own library and switches. Turn off **Enable macros** to stop recording and playback while keeping the editors available. Choose **New macro group…** and use **Move to group** on any saved macro. Each group and each macro has its own switch. Disabling a group preserves its members’ settings. Dissolving a group moves them to **Ungrouped**.
+
+Choose **New virtual macro…** to place taps, draw swipes, add holds or insert keystrokes without sending input to the device. Drag a pin to reposition it or hold ⌥ to add an overlapping action. **Use current frame** displays a still image for alignment until you close the editor.
+
+**Random offset** is off by default. Set a maximum radius in device points for each macro. Each touch gets a new offset. Every point in a drag moves by the same amount.
 
 Press **⇧⌘R** in the mirror window to record taps, holds, drags and scrolling. Press it again to save. Click **Set shortcut**, press a single key or key combination, then choose a repeat count or loop indefinitely. Click × to clear the binding. Shortcuts work only in the active mirror window. macOS can intercept some system shortcuts first. **Esc** stops playback. Uncheck **Macros → Show playback indicator for shortcuts** to hide the overlay during shortcut playback.
 
-Choose **Macros → your macro → Edit actions…** in the Mac menu bar or click the circular play button on the floating bar. You can change timing, tap positions, drag endpoints, scroll amounts and keystrokes. You can also insert taps, duplicate, delete or reorder actions. Use **Edit macro…** to change the name, shortcut or loop settings.
+Choose **Macros → your macro → Edit actions…** in the Mac menu bar or click the circular play button on the floating bar. You can change timing, tap positions, drag endpoints, scroll amounts and keystrokes. You can also insert, duplicate, delete or reorder actions. Use **Edit macro…** to change the name, shortcut or loop settings.
 
 Open the same app screen in the original orientation before playing. Macros use coordinates and cannot verify the frontmost app or screen. Keyboard recording requires a separate opt-in. Avoid sensitive input. Recordings stay on this Mac.
 

@@ -4,7 +4,7 @@ static NSString *macroRepeatName(NSInteger count){
     if(count==1) return MirrorText(@"Play once");
     return [NSString stringWithFormat:MirrorText(@"Play %ld times"),(long)count];
 }
-- (NSMenuItem *)addTo:(NSMenu *)menu title:(NSString *)title action:(SEL)action macro:(IMActionMacro *)m {
+- (NSMenuItem *)addTo:(NSMenu *)menu title:(NSString *)title action:(SEL)action macro:(id)m {
     NSMenuItem *item=[menu addItemWithTitle:title action:action keyEquivalent:@""];
     item.target=self; item.representedObject=m;
     return item;
@@ -31,57 +31,55 @@ static NSString *macroRepeatName(NSInteger count){
     if(_playingFromShortcut) [self updateBadge];
     [self rebuildMenu];
 }
+#include "MacroGroups.inc"
 - (void)populateMenu {
     [_menu removeAllItems];
-    if(_playing){
+    [self addTo:_menu title:MirrorText(@"Enable macros") action:@selector(toggleMaster:) macro:nil].state=_store.enabled;
+    [_menu addItem:NSMenuItem.separatorItem];
+    if(self.playing){
         [self addTo:_menu title:MirrorText(@"Stop playback (Esc)") action:@selector(stop:) macro:nil];
         if(_playingFromShortcut) [self addShortcutBadgeToggle];
+        [self addTo:_menu title:MirrorText(@"Enable this macro") action:@selector(toggleMember:) macro:self.playing].state=self.playing.enabled;
+        IMMacroGroup *group=[_store groupForID:self.playing.groupID];
+        if(group) [self addTo:_menu title:MirrorText(@"Enable this group") action:@selector(toggleGroup:) macro:group].state=group.enabled;
         return;
     }
     if(_draft){
         [self addTo:_menu title:MirrorText(@"Save recording…") action:@selector(saveDraft:) macro:nil];
         [self addTo:_menu title:MirrorText(@"Discard recording") action:@selector(discard:) macro:nil];
     }else{
-        NSMenuItem *record=[self addTo:_menu title:_recording?MirrorText(@"Stop and save…"):MirrorText(@"Record actions")
+        NSMenuItem *record=[self addTo:_menu title:self.recording?MirrorText(@"Stop and save…"):MirrorText(@"Record actions")
             action:@selector(toggleRecording:) macro:nil];
-        if(_recording || ![self usedShortcut:IMShortcut(15,MirrorShiftCmd) except:nil]){
+        if(self.recording || (_store.enabled && ![self usedShortcut:IMShortcut(15,MirrorShiftCmd) except:nil])){
             record.keyEquivalent=@"r";
             record.keyEquivalentModifierMask=MirrorShiftCmd;
         }
-        if(_recording){
+        if(self.recording){
             [self addTo:_menu title:MirrorText(@"Discard recording") action:@selector(discard:) macro:nil];
             return;
         }
         [self addTo:_menu title:MirrorText(@"Record actions and keys…") action:@selector(recordKeys:) macro:nil];
     }
+    [self addTo:_menu title:MirrorText(@"New virtual macro…") action:@selector(newVirtual:) macro:nil];
+    [self addTo:_menu title:MirrorText(@"New macro group…") action:@selector(editGroup:) macro:nil];
     [_menu addItem:NSMenuItem.separatorItem];
     [self addShortcutBadgeToggle];
-    if(_library.count) [_menu addItem:NSMenuItem.separatorItem];
-    for(IMActionMacro *m in _library){
-        NSString *label=m.shortcut?[NSString stringWithFormat:@"%@    %@",m.name,IMShortcutName(m.shortcut)]:m.name;
-        NSMenuItem *root=[_menu addItemWithTitle:label action:nil keyEquivalent:@""];
-        root.image=[NSImage imageWithSystemSymbolName:m.containsKeys?@"keyboard":@"hand.tap" accessibilityDescription:nil];
-        NSMenu *sub=[[NSMenu alloc] initWithTitle:label]; root.submenu=sub;
-        [self addTo:sub title:macroRepeatName(m.repetitions) action:@selector(playConfigured:) macro:m];
-        if(m.repetitions!=1) [self addTo:sub title:macroRepeatName(1) action:@selector(playOnce:) macro:m];
-        if(m.repetitions) [self addTo:sub title:macroRepeatName(0) action:@selector(playLoop:) macro:m];
-        [sub addItem:NSMenuItem.separatorItem];
-        [self addTo:sub title:MirrorText(@"Edit actions…") action:@selector(editActions:) macro:m];
-        [self addTo:sub title:MirrorText(@"Edit macro…") action:@selector(editMacro:) macro:m];
-        [self addTo:sub title:MirrorText(@"Delete macro…") action:@selector(deleteMacro:) macro:m];
-    }
+    [self addLibrary];
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
-    if(mirror.window.attachedSheet || mirror.closing) return NO;
-    if(item.action==@selector(stop:) || item.action==@selector(discard:) || item.action==@selector(toggleShortcutBadge:)) return YES;
-    if(item.action==@selector(editActions:) || item.action==@selector(saveDraft:) || item.action==@selector(editMacro:) || item.action==@selector(deleteMacro:)) return YES;
-    return self.available;
+    if(_host.window.attachedSheet || _host.closing) return NO;
+    SEL action=item.action;
+    if(action==@selector(playConfigured:) || action==@selector(playOnce:) || action==@selector(playLoop:))
+        return self.available && !self.recording && !self.playing && [_store canPlay:item.representedObject];
+    if(action==@selector(toggleRecording:) || action==@selector(recordKeys:)) return _store.enabled && self.available;
+    if(action==@selector(newVirtual:)) return _host.hasScreen;
+    return YES;
 }
 - (BOOL)trigger:(NSInteger)shortcut repeat:(BOOL)repeat {
-    if(!shortcut || _recording || (!_playing && !self.available)) return NO;
-    for(IMActionMacro *m in _library) if(m.shortcut==shortcut){
+    if(!_store.enabled || !shortcut || self.recording || (!self.playing && !self.available)) return NO;
+    for(IMActionMacro *m in _library) if(m.shortcut==shortcut && [_store canPlay:m]){
         if(!repeat){
-            if(_playing) [self stopPlayback];
+            if(self.playing) [self stopPlayback];
             else [self play:m times:m.repetitions fromShortcut:YES];
         }
         return YES;
@@ -92,33 +90,33 @@ static NSString *macroRepeatName(NSInteger count){
     if(_modifiers.candidate) _modifiers=(IMModifierTracker){.chord=YES};
 }
 - (BOOL)handleFlags:(NSEvent *)event {
-    if(_recording || !_library.count || mirror.window.attachedSheet || !mirror.window.isKeyWindow) return NO;
+    if(!_store.enabled || self.recording || !_library.count || _host.window.attachedSheet || !_host.window.isKeyWindow) return NO;
     // A modifier pressed while typing or dragging is part of that action.
-    if(event.keyCode!=57 && (mirror.input.pointer.pressed || mirror.input.scroll.active ||
-       !ipbKeyboardEmpty(mirror.input.held))) _modifiers=(IMModifierTracker){.chord=YES};
+    if(event.keyCode!=57 && (_host.pointerActive || _host.keysHeld)) _modifiers=(IMModifierTracker){.chord=YES};
     NSInteger released=IMTrackModifier(&_modifiers,event);
     if([self trigger:released repeat:NO]) return YES;
     // Defer a potential shortcut prefix. An ordinary keyDown still sends
     // the complete modifier state together with the device key.
-    if(!ipbKeyboardEmpty(mirror.input.held)) return NO;
+    if(_host.keysHeld) return NO;
     NSEventModifierFlags held=event.modifierFlags & IMShortcutFlags;
     for(IMActionMacro *m in _library){
-        if(!m.shortcut) continue;
+        if(!m.shortcut || ![_store canPlay:m]) continue;
         NSEventModifierFlags chord=IMShortcutModifiers(m.shortcut) | IMModifierForKey((unsigned short)(m.shortcut-1));
         if(held && (held&chord)==held) return YES;
     }
     return NO;
 }
 - (BOOL)handleKey:(NSEvent *)event {
-    if(mirror.window.attachedSheet || !mirror.window.isKeyWindow || event.type!=NSEventTypeKeyDown) return NO;
+    if(_host.window.attachedSheet || !_host.window.isKeyWindow || event.type!=NSEventTypeKeyDown) return NO;
     [self cancelModifierTap];
     if(event.isARepeat && [_triggerKeys containsIndex:event.keyCode]) return YES;
     [_triggerKeys removeIndex:event.keyCode];
-    if(event.keyCode==53 && (_playing || _recording)){
+    if(event.keyCode==53 && (self.playing || self.recording)){
         if(!event.isARepeat) [self stop:nil];
         [_triggerKeys addIndex:event.keyCode];
         return YES;
     }
+    if(!_store.enabled) return NO;
     NSInteger shortcut=IMShortcut(event.keyCode,event.modifierFlags);
     if([self trigger:shortcut repeat:event.isARepeat]){
         [_triggerKeys addIndex:event.keyCode];
@@ -127,7 +125,7 @@ static NSString *macroRepeatName(NSInteger count){
     if((event.modifierFlags & IMShortcutFlags)==MirrorShiftCmd &&
        [event.charactersIgnoringModifiers.lowercaseString isEqual:@"r"]){
         if(!event.isARepeat){
-            if(_playing) [self stop:nil];
+            if(self.playing) [self stop:nil];
             else if(_draft) [self saveDraft:nil];
             else [self toggleRecording:nil];
         }
@@ -142,11 +140,11 @@ static NSString *macroRepeatName(NSInteger count){
 - (void)playOnce:(NSMenuItem *)sender { [self play:sender.representedObject times:1]; }
 - (void)playLoop:(NSMenuItem *)sender { [self play:sender.representedObject times:0]; }
 - (void)toggleRecording:(id)sender {
-    if(_recording) [self stop:nil];
+    if(self.recording) [self stop:nil];
     else [self startRecording:NO];
 }
 - (void)present:(NSAlert *)alert completion:(void (^)(NSModalResponse))completion {
-    [alert beginSheetModalForWindow:mirror.window completionHandler:completion];
+    [alert beginSheetModalForWindow:_host.window completionHandler:completion];
 }
 - (void)recordKeys:(id)sender {
     NSAlert *alert=[NSAlert new];
@@ -161,14 +159,14 @@ static NSString *macroRepeatName(NSInteger count){
     }];
 }
 - (void)stop:(id)sender {
-    if(_playing){ [self stopPlayback]; return; }
-    if(!_recording) return;
+    if(self.playing){ [self stopPlayback]; return; }
+    if(!self.recording) return;
     [self endRecording];
     if(_draft) [self saveDraft:nil];
-    else mirrorNotice(@"record.circle",MirrorText(@"No actions recorded"));
+    else [self->_host showSymbol:@"record.circle" message:MirrorText(@"No actions recorded")];
 }
 - (void)discard:(id)sender {
-    if(_recording) [self endRecording];
+    if(self.recording) [self endRecording];
     _draft=nil;
     [self rebuildMenu];
 }
@@ -176,11 +174,22 @@ static NSString *macroRepeatName(NSInteger count){
     if(_draft) [self edit:_draft];
 }
 - (void)editActions:(NSMenuItem *)sender {
-    if(mirror.window.attachedSheet || _playing || _recording || mirror.closing) return;
+    if(_host.window.attachedSheet || self.playing || self.recording || _host.closing) return;
     IMActionMacro *original=sender.representedObject;
     if(![_library containsObject:original]) return;
-    IMMacroStepEditor *editor=[[IMMacroStepEditor alloc] initWithMacro:original];
-    [editor presentIn:mirror.window save:^BOOL(IMActionMacro *edited){
+    [self showEditor:original];
+}
+- (void)newVirtual:(NSMenuItem *)sender {
+    if(_host.window.attachedSheet || self.playing || self.recording || _host.closing) return;
+    IMMacroGroup *group=sender.representedObject;
+    IMActionMacro *m=[[IMActionMacro alloc] initWithQuarter:_host.inputQuarter includeKeys:YES];
+    m.groupID=group.identifier;
+    m.name=[NSString stringWithFormat:MirrorText(@"Macro %ld"),(long)_library.count+1];
+    [self showEditor:m];
+}
+- (void)showEditor:(IMActionMacro *)original {
+    IMMacroStepEditor *editor=[[IMMacroStepEditor alloc] initWithMacro:original source:_host];
+    [editor presentIn:_host.window save:^BOOL(IMActionMacro *edited){
         if(![self->_store save:edited]) return NO;
         [self replace:original with:edited];
         return YES;
@@ -196,7 +205,7 @@ static NSString *macroRepeatName(NSInteger count){
     [self present:alert completion:^(NSModalResponse response){
         if(response!=NSAlertFirstButtonReturn) return;
         if(![self->_store remove:m]){
-            mirrorNotice(@"exclamationmark.triangle",MirrorText(@"Could not delete macro"));
+            [self->_host showSymbol:@"exclamationmark.triangle" message:MirrorText(@"Could not delete macro")];
             return;
         }
         [self replace:m with:nil];
@@ -204,8 +213,10 @@ static NSString *macroRepeatName(NSInteger count){
 }
 - (void)replace:(IMActionMacro *)old with:(IMActionMacro *)replacement {
     NSMutableArray *items=[_library mutableCopy];
-    [items removeObjectIdenticalTo:old];
-    if(replacement) [items insertObject:replacement atIndex:0];
+    NSUInteger index=[items indexOfObjectIdenticalTo:old];
+    if(index!=NSNotFound) [items removeObjectAtIndex:index];
+    if(replacement) [items insertObject:replacement atIndex:index==NSNotFound?0:index];
+    _modifiers=(IMModifierTracker){0};
     _library=[items copy];
     if(old==_draft) _draft=nil;
     [self rebuildMenu];
@@ -215,7 +226,7 @@ static NSString *macroRepeatName(NSInteger count){
     return NO;
 }
 - (void)edit:(IMActionMacro *)original {
-    if(mirror.window.attachedSheet || _playing || _recording) return;
+    if(_host.window.attachedSheet || self.playing || self.recording) return;
     NSAlert *sheet=[NSAlert new];
     sheet.messageText=original==_draft?MirrorText(@"Save recording"):MirrorText(@"Edit macro");
     sheet.informativeText=[NSString stringWithFormat:MirrorText(@"%.1f s · %@\nOpen the same screen on this device before playing. Esc stops playback."),
@@ -239,11 +250,22 @@ static NSString *macroRepeatName(NSInteger count){
         delay.lastItem.representedObject=seconds;
         if(seconds.doubleValue==original.interval) [delay selectItem:delay.lastItem];
     }
+    NSPopUpButton *group=[NSPopUpButton new];
+    [group.widthAnchor constraintEqualToConstant:204].active=YES;
+    [group addItemWithTitle:MirrorText(@"Ungrouped")];
+    for(IMMacroGroup *g in _store.groups){
+        NSMenuItem *item=[[NSMenuItem alloc] initWithTitle:g.name action:nil keyEquivalent:@""];
+        item.representedObject=g.identifier; [group.menu addItem:item];
+        if([original.groupID isEqual:g.identifier]) [group selectItem:item];
+    }
+    IMMacroRadiusControl *radius=[[IMMacroRadiusControl alloc] initWithRadius:original.jitterRadius];
     NSGridView *grid=[NSGridView gridViewWithViews:@[
         @[[NSTextField labelWithString:MirrorText(@"Name")],name],
         @[[NSTextField labelWithString:MirrorText(@"Shortcut")],key],
         @[[NSTextField labelWithString:MirrorText(@"Playback")],repeat],
-        @[[NSTextField labelWithString:MirrorText(@"Loop delay")],delay]]];
+        @[[NSTextField labelWithString:MirrorText(@"Loop delay")],delay],
+        @[[NSTextField labelWithString:MirrorText(@"Group")],group],
+        @[[NSTextField labelWithString:MirrorText(@"Random offset")],radius]]];
     grid.rowSpacing=8; grid.columnSpacing=12; grid.rowAlignment=NSGridRowAlignmentFirstBaseline;
     [grid columnAtIndex:0].xPlacement=NSGridCellPlacementTrailing;
     [grid setFrameSize:grid.fittingSize];
@@ -259,13 +281,15 @@ static NSString *macroRepeatName(NSInteger count){
         m.name=text.length?text:(original.name ?: [NSString stringWithFormat:MirrorText(@"Macro %ld"),(long)self->_library.count+1]);
         if(m.name.length>60) m.name=[m.name substringToIndex:[m.name rangeOfComposedCharacterSequenceAtIndex:60].location];
         m.shortcut=key.shortcut;
+        m.groupID=group.selectedItem.representedObject;
+        m.jitterRadius=radius.radius;
         m.repetitions=[repeat.selectedItem.representedObject integerValue];
         m.interval=[delay.selectedItem.representedObject doubleValue];
         if(![self->_store save:m]){
-            mirrorNotice(@"exclamationmark.triangle",MirrorText(@"Could not save macro"));
+            [self->_host showSymbol:@"exclamationmark.triangle" message:MirrorText(@"Could not save macro")];
             return;
         }
         [self replace:original with:m];
-        mirrorNotice(@"checkmark.circle",MirrorText(@"Macro saved"));
+        [self->_host showSymbol:@"checkmark.circle" message:MirrorText(@"Macro saved")];
     }];
 }

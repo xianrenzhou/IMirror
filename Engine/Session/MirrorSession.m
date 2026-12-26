@@ -3,7 +3,6 @@
 #import <Foundation/Foundation.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
-#import <CoreImage/CoreImage.h>
 #import "../Media/MediaSession.h"
 #include "../Media/VideoProfile.h"
 #include <os/log.h>
@@ -25,9 +24,11 @@
 
 #include <stdatomic.h>
 #include <fcntl.h>
-#include "../Input/Reports.h"
 
 #include "MirrorSessionState.h"
+#import "../AirPlay/DirectStream.h"
+#import "../AirPlay/DirectPanel.h"
+static void selectDirect(BOOL enabled);
 static MirrorSessionState mirror={
     .input={.lock=PTHREAD_MUTEX_INITIALIZER,.generation=1,.keyboardEpoch=1},
     .frames={.lock=PTHREAD_MUTEX_INITIALIZER},
@@ -40,10 +41,9 @@ static BOOL directKeyboard(void){ return mirror.device.capabilities.deviceKeyboa
 static void pauseSessionControls(void);
 static void refreshSessionControls(NSDictionary *screen,NSDictionary *lock);
 static BOOL controlPaused(void){
-    return mirror.route.inputPaused || (mirror.display.control.misses && !mirror.display.control.liveInput);
+    return (mirror.source.direct && !mirror.airplay.ready) || mirror.route.inputPaused || (mirror.display.control.misses && !mirror.display.control.liveInput);
 }
 static BOOL deviceNeedsAttention(void){ return mirror.device.passcodeRequired || mirror.device.screenOff; }
-int32_t MirrorRequestedVideoMbps(void){ return mirror.route.requestedMbps; }
 static void applyContentGeometry(CGSize frameSize,CGRect crop);
 static void refreshDisplay(NSString *orientation);
 
@@ -56,19 +56,30 @@ static void failAt(int code,const char *source,int line,NSString *reason){
         os_log_error(OS_LOG_DEFAULT,"Mirror failure %d at %{public}s:%d: %{private}@",code,source,line,reason);
 }
 static void mediaError(NSString *reason){
-    pthread_mutex_lock(&mirror.input.lock); BOOL active=!mirror.input.stopping; pthread_mutex_unlock(&mirror.input.lock);
-    if(active) fail(MirrorStreamFailed,reason);
+    if(!mirrorInputStopping(&mirror.input)) fail(MirrorStreamFailed,reason);
 }
 #include "Timing.inc"
-#include "../Input/InputLifecycle.inc"
-#include "../Media/DeviceSound.inc"
+#import "../Input/InputLifecycle.h"
+static double inputClock(void){ return nowSec(); }
+static void inputFailed(NSString *reason){ fail(MirrorControlFailed,reason); }
+static MirrorInputServices inputServices(void){
+    return (MirrorInputServices){.commands=mirror.device.commands,.commandQueue=mirror.device.queue,
+        .commandGroup=mirror.device.group,.tracing=&mirror.trace.enabled,.failure=&mirror.failure,
+        .time=inputClock,.reportError=inputFailed,.notice=mirrorNotice};
+}
+static BOOL enqueueInput(Event event,NSData *text){
+    return mirrorEnqueueInput(&mirror.input,event,text);
+}
+static void releaseAllInput(void){ mirrorReleaseAll(&mirror.input); }
+
+#include "SoundEvents.inc"
 
 static void armWatchdog(dispatch_source_t timer,double seconds){
     if(atomic_load(&mirror.watchdogExpired) && seconds>5) return;
     dispatch_source_set_timer(timer,dispatch_time(DISPATCH_TIME_NOW,(int64_t)(seconds*NSEC_PER_SEC)),DISPATCH_TIME_FOREVER,0);
 }
 static void requestClose(void){
-    atomic_store(&mirror.sound.deadline,0);
+    mirrorSoundStop(&mirror.sound);
     [mirror.device.commands cancel];
     if(mirror.closing) return;
     releaseAllInput();
@@ -80,14 +91,16 @@ void MirrorFinishSwitch(void){
     if(mirror.ready && !mirror.closing) requestClose();
 }
 
-// AppKit and its callbacks share this single session. The media, audio and
-// crop implementations are independent translation units.
-#include "../UI/Display.inc"
-#include "../Media/FramePipeline.inc"
-#include "../Input/MacroController.inc"
-#include "../UI/MirrorView.inc"
-#include "../UI/MirrorWindow.inc"
-#include "../Connection/Handoff.inc"
+// Only the session adapters can access the aggregate. The UI, media,
+// input workers, routing policies and macro engine compile separately.
+#include "DisplayEvents.inc"
+#include "FrameEvents.inc"
+#include "MacroHost.inc"
+#import "../UI/MirrorView.h"
+#include "ViewHost.inc"
+#include "WindowEvents.inc"
+#include "TransportEvents.inc"
+#include "DirectEvents.inc"
 
 // Main-thread feedback belongs to this mirror only. No message text is logged.
 static MirrorNoticeView *currentNotice(void){
@@ -106,18 +119,18 @@ static void tickSession(void){
         requestClose();
     }
 
-    pthread_mutex_lock(&mirror.frames.lock);
-    double last=mirror.frames.lastArrival; BOOL received=mirror.frames.received>0;
-    // Fallback when the layer wasn't ready, or AppKit is tracking events.
-    BOOL retry=mirror.frames.latest || mirrorCropExpired(&mirror.frames.crop,nowSec());
-    pthread_mutex_unlock(&mirror.frames.lock);
+    MirrorFrameMetrics video=mirrorFrameMetrics(&mirror.frames,nowSec());
+    double last=video.lastArrival;
+    BOOL received=video.received>0;
+    BOOL retry=video.needsPresentation;
     // Device screens can stop publishing while static, then resume on input.
     // Explicit media/connection errors still fail; silence only bounds first frame.
-    if(!received && !deviceNeedsAttention() && nowSec()-last>12){ fail(MirrorFirstFrameTimeout,@"no initial media frame within 12s"); requestClose(); }
+    if(mirror.source.direct && !mirror.closing) tickDirect(received);
+    if(!mirror.source.direct && !received && !deviceNeedsAttention() && nowSec()-last>12){ fail(MirrorFirstFrameTimeout,@"no initial media frame within 12s"); requestClose(); }
     if(!mirror.closing){
         if(mirror.display.control.liveInput) checkLiveInput(nowSec(),received?last:0);
         if(mirror.route.observeUntil) updateHandoffInput(nowSec(),received?last:0,mirrorAudioSnapshot().lastDecoded);
-        if(retry || mirror.display.layer.status==AVQueuedSampleBufferRenderingStatusFailed) presentLatest();
+        if(retry || mirror.display.layer.status==AVQueuedSampleBufferRenderingStatusFailed) presentLatest(NO);
         [mirror.input.macros tickAt:nowSec()];
         timingReport();
     }
@@ -135,7 +148,7 @@ static void runSessionLoop(void){
     NSTimer *soundTimer=nil;
     if(mirrorAudioAvailable() && mirror.sound.handoff.pending){
         soundTimer=[NSTimer timerWithTimeInterval:.2 repeats:YES block:^(NSTimer *t){
-            if(mirror.frames.displayed && !mirror.route.pending && !mirror.closing) checkConnectionSound();
+            if(mirrorFrameDisplayed(&mirror.frames) && !mirror.route.pending && !mirror.closing) checkConnectionSound();
             if(!mirror.sound.handoff.pending || mirror.closing) [t invalidate];
         }];
         [NSRunLoop.mainRunLoop addTimer:soundTimer forMode:NSRunLoopCommonModes];
@@ -163,8 +176,10 @@ static int runMirror(MirrorInitialDisplay *initial,const char *utun,const char *
         DIE(MirrorControlFailed,"invalid/unsupported primary display geometry");
     mirror.device.queue=dispatch_queue_create("ipb.mirror.device-control",DISPATCH_QUEUE_SERIAL);
     mirror.device.group=dispatch_group_create();
+    mirror.airplay.modeKey=[@"MirrorAirPlay." stringByAppendingString:initial.identifier.uppercaseString];
+    mirrorSourceSelect(&mirror.source,mirror.route.transport,mirrorDirectPreferred(&mirror.airplay),
+                       mirror.device.family,mirror.device.name,initial.identifier,receiveFrame);
     loadSoundPreferences();
-    mirror.frames.newestPTS=kCMTimeInvalid;
     // Keep the lock check on the serial control queue, but let it overlap
     // audio/video setup. Never accept input until the check completes.
     __block NSDictionary *lock=nil;
@@ -174,17 +189,12 @@ static int runMirror(MirrorInitialDisplay *initial,const char *utun,const char *
     });
     MediaConfiguration options={
         .device=dev,.interface=utun,.host=rxip,.peer=txip,.transport=mirror.route.transport,
-        .standardVideo=mirror.route.compatible,.volume=mirror.sound.muted?0:mirror.sound.percent,.videoMbps=mirror.route.mbps
+        .standardVideo=mirror.route.compatible,.volume=mirrorSoundVolume(&mirror.sound),.videoMbps=mirror.route.mbps
     };
-    int mediaStatus=mirrorMediaOpen(options,receiveFrame,mediaError);
+    int mediaStatus=mirrorSourceOpen(&mirror.source,options,receiveFrame,mediaError);
     if(mediaStatus) return mediaStatus;
 
-    mirror.input.queue=dispatch_queue_create("ipb.mirror.input",
-        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,QOS_CLASS_USER_INITIATED,0));
-    mirror.input.group=dispatch_group_create();
-    ipb_bounded_sender_init(&mirror.input.reports);
-    ipb_bounded_sender_init(&mirror.input.buttons);
-    mirror.input.sendersInitialized=YES;
+    mirrorStartInput(&mirror.input,inputServices());
     if(mirror.display.info.displayID>UINT32_MAX) DIE(MirrorControlFailed,"Unsupported display id");
     mirror.input.displayID=(uint32_t)mirror.display.info.displayID;
     mirror.trace.start=mirror.trace.last=nowSec();
@@ -193,11 +203,13 @@ static int runMirror(MirrorInitialDisplay *initial,const char *utun,const char *
     if(dispatch_group_wait(mirror.device.group,dispatch_time(DISPATCH_TIME_NOW,7*NSEC_PER_SEC)))
         DIE(MirrorControlFailed,"lock state check timed out");
     updateRotation(displayResult,mirror.display.info.deviceQuarter,NO,NO);
-    createWindow(); mirror.ready=YES;
+    createWindow(); attachFrameClock(); mirror.ready=YES;
     refreshSessionControls(displayResult,lock);
-    if(mirror.route.mbps && mirrorNegotiatedMbps()!=mirror.route.mbps && !deviceNeedsAttention()){
-        NSString *note=mirrorNegotiatedMbps() ?
-            [NSString stringWithFormat:MirrorText(@"Device selected %d Mbps"),mirrorNegotiatedMbps()] : MirrorText(@"The device didn’t confirm the bitrate");
+    if(mirror.source.direct) startDirect();
+    else reportDirectFallback();
+    if(!mirror.source.direct && mirror.route.mbps && mirror.source.negotiatedMbps!=mirror.route.mbps && !deviceNeedsAttention()){
+        NSString *note=mirror.source.negotiatedMbps ?
+            [NSString stringWithFormat:MirrorText(@"Device selected %d Mbps"),mirror.source.negotiatedMbps] : MirrorText(@"The device didn’t confirm the bitrate");
         mirrorNotice(@"speedometer",note);
     }
     dispatch_source_set_timer(mirror.watchdog,DISPATCH_TIME_FOREVER,DISPATCH_TIME_FOREVER,0);
@@ -212,32 +224,18 @@ static void shutdownMirror(void){
     if(mirror.device.group && dispatch_group_wait(mirror.device.group,dispatch_time(DISPATCH_TIME_NOW,7*NSEC_PER_SEC)))
         fail(MirrorShutdownTimeout,@"device-control drain exceeded shutdown deadline");
     uint64_t senderDeadline=ipb_bounded_now_ns()+5ull*NSEC_PER_SEC;
-    // Clipboard completion publishes on main. Keep servicing that callback while
-    // closing; producers already reject new input. A blocking group wait deadlocks it.
-    while(mirror.input.group && dispatch_group_wait(mirror.input.group,DISPATCH_TIME_NOW) && ipb_bounded_now_ns()<senderDeadline)
-        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.005]];
-    if(mirror.input.group && dispatch_group_wait(mirror.input.group,DISPATCH_TIME_NOW))
+    if(!mirrorDrainInput(&mirror.input,senderDeadline))
         fail(MirrorShutdownTimeout,@"input drain exceeded 5s; device release is NOT guaranteed");
-    // requestClose() has already queued the ordered UP. Do not close admission
-    // until that worker has had its bounded chance to submit the release.
-    pthread_mutex_lock(&mirror.input.lock);
-    mirror.input.stopping=YES;
-    pthread_mutex_unlock(&mirror.input.lock);
     stopFrameDelivery();
-    bool inputIdle=true,buttonIdle=true;
-    if(mirror.input.sendersInitialized){
-        inputIdle=ipb_bounded_sender_close(&mirror.input.reports,senderDeadline);
-        buttonIdle=ipb_bounded_sender_close(&mirror.input.buttons,senderDeadline);
-    }
-    if(!inputIdle || !buttonIdle)
+    if(!mirrorCloseInput(&mirror.input,senderDeadline))
         fail(MirrorShutdownTimeout,@"HID sender drain exceeded shutdown deadline; device release is NOT guaranteed");
     if(mirror.display.saves && dispatch_group_wait(mirror.display.saves,dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC)))
         fail(MirrorScreenshotTimeout,@"screenshot save exceeded 5s during shutdown");
-    mirrorMediaClose();
+    mirrorSourceClose(&mirror.source);
     [mirror.display.layer flushAndRemoveImage];
 }
 
-int MirrorRun(MirrorInitialDisplay *initial, NSString *interface, NSString *host, NSString *peer, NSString *displayName, NSString *family, MirrorTransport transport, BOOL compatibleVideo, int32_t videoMbps, const void *input, void (^choose)(NSWindow *, BOOL)) {
+MirrorRunResult MirrorRun(MirrorInitialDisplay *initial, NSString *interface, NSString *host, NSString *peer, NSString *displayName, NSString *family, MirrorTransport transport, BOOL compatibleVideo, int32_t videoMbps, const void *input, void (^choose)(NSWindow *, BOOL)) {
     mirror.input.handle=input;
     mirror.device.name=[displayName copy];
     mirror.route.transport=transport;
@@ -284,10 +282,10 @@ int MirrorRun(MirrorInitialDisplay *initial, NSString *interface, NSString *host
 
     if(!result) result=atomic_load(&mirror.failure);
     if(result) NSLog(@"IMirror error %d",result);
-    int outcome=mirrorSessionResult(result,mirror.route.reconnect,mirrorDesktopProfile(),
-                                    mirror.frames.received!=0,atomic_load(&mirror.input.abandoned)!=0);
-    if(outcome==MirrorReconnectTransport && mirror.route.requestedMbps) return MirrorReconnectRate;
+    int outcome=mirrorSessionResult(result,mirror.route.reconnect,mirror.source.desktop,
+                                    mirrorFrameMetrics(&mirror.frames,nowSec()).received!=0,atomic_load(&mirror.input.abandoned)!=0);
+    if(outcome==MirrorReconnectTransport && mirror.route.requestedMbps) outcome=MirrorReconnectRate;
     if(outcome==MirrorReconnectStandard)
         NSLog(@"Mirror desktop setup failed, reopening with standard video");
-    return outcome;
+    return (MirrorRunResult){outcome,mirror.route.requestedMbps};
 }

@@ -4,6 +4,8 @@
 // One playback pipeline per process. Prepare takes ownership of fd, even
 // on failure. The session always calls stop after a preparation attempt.
 bool mirrorAudioPrepare(int fd,const char *peer,bool wireless,int percent);
+bool mirrorAudioPrepareDirect(int percent);
+void mirrorAudioDirectPacket(unsigned type,NSData *data);
 bool mirrorAudioStart(NSData *offer);
 void mirrorAudioStop(void);
 bool mirrorAudioAvailable(void);

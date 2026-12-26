@@ -18,7 +18,7 @@ typedef struct {
 } PlaybackSlot;
 typedef struct {
     uint8_t *data;
-    UInt32 length;
+    UInt32 length,frames;
     AudioStreamPacketDescription packet;
 } DecoderInput;
 
@@ -42,6 +42,8 @@ static struct {
     _Atomic double lastDecoded,lastDecodedSignal,lastPlayedSignal;
     double lastReport, srTime;
     BOOL started, signal;
+    UInt32 directFormat,partialFrames;
+    int16_t partial[FramesPerPacket*2];
 } audio={.fd=-1};
 
 AudioSnapshot mirrorAudioSnapshot(void){
@@ -67,7 +69,7 @@ static OSStatus decoderInput(AudioConverterRef ref,UInt32 *count,AudioBufferList
     *count=1;
     data->mNumberBuffers=1;
     data->mBuffers[0]=(AudioBuffer){2,input->length,input->data};
-    input->packet=(AudioStreamPacketDescription){0,FramesPerPacket,input->length};
+    input->packet=(AudioStreamPacketDescription){0,input->frames?:FramesPerPacket,input->length};
     if(description) *description=&input->packet;
     input->length=0;
     return noErr;
@@ -85,16 +87,30 @@ static void completedAudio(void *context,AudioQueueRef output,AudioQueueBufferRe
     }
 }
 
+static AudioStreamBasicDescription outputFormat(double rate){
+    return (AudioStreamBasicDescription){.mFormatID=kAudioFormatLinearPCM,.mSampleRate=rate,
+        .mChannelsPerFrame=2,.mFormatFlags=kLinearPCMFormatFlagIsSignedInteger|kAudioFormatFlagIsPacked,
+        .mBitsPerChannel=16,.mBytesPerFrame=4,.mBytesPerPacket=4,.mFramesPerPacket=1};
+}
+
+static bool prepareOutput(AudioStreamBasicDescription pcm,bool wireless,int percent);
+
 bool mirrorAudioPrepare(int fd,const char *peer,bool wireless,int percent){
     audio.fd=fd;
     if(fd<0 || inet_pton(AF_INET6,peer,&audio.peer)!=1) return false;
     AudioStreamBasicDescription encoded={.mFormatID=kAudioFormatMPEG4AAC_ELD,.mSampleRate=48000,
         .mChannelsPerFrame=2,.mFramesPerPacket=FramesPerPacket};
-    AudioStreamBasicDescription pcm={.mFormatID=kAudioFormatLinearPCM,.mSampleRate=48000,
-        .mChannelsPerFrame=2,.mFormatFlags=kLinearPCMFormatFlagIsSignedInteger|kAudioFormatFlagIsPacked,
-        .mBitsPerChannel=16,.mBytesPerFrame=4,.mBytesPerPacket=4,.mFramesPerPacket=1};
-    if(AudioConverterNew(&encoded,&pcm,&audio.decoder) ||
-       AudioQueueNewOutput(&pcm,completedAudio,NULL,NULL,NULL,0,&audio.output)) return NO;
+    AudioStreamBasicDescription pcm=outputFormat(48000);
+    if(AudioConverterNew(&encoded,&pcm,&audio.decoder)) return false;
+    return prepareOutput(pcm,wireless,percent);
+}
+
+bool mirrorAudioPrepareDirect(int percent){
+    return prepareOutput(outputFormat(44100),false,percent);
+}
+
+static bool prepareOutput(AudioStreamBasicDescription pcm,bool wireless,int percent){
+    if(AudioQueueNewOutput(&pcm,completedAudio,NULL,NULL,NULL,0,&audio.output)) return NO;
     audio.plan=mirrorAudioPlan(wireless);
     // A live cable handoff can expand the queue without replacing its output.
     for(unsigned i=0;i<AudioSlotCount;i++){
@@ -157,6 +173,81 @@ static void queueAudio(const int16_t *samples,bool audible){
     }
 }
 
+static void playDecoded(const int16_t *samples,double now){
+    double previous=atomic_exchange(&audio.lastDecoded,now);
+    if(previous && now-previous>audio.maxWait) audio.maxWait=now-previous;
+    ++audio.decoded;
+    bool audible=mirrorAudioHasSignal(samples,FramesPerPacket*2);
+    if(audible) atomic_store(&audio.lastDecodedSignal,now);
+    if(audible && !audio.signal){
+        audio.signal=YES;
+        NSLog(@"Mirror audio non-silent PCM received");
+    }
+    queueAudio(samples,audible);
+    if(audio.decoded==100 || audio.decoded==2000 || audio.decoded%6000==0)
+        NSLog(@"Mirror audio decoded=%llu played=%llu dropped=%llu missing=%llu errors=%llu empty=%llu resumed=%llu peak=%u maxWaitMs=%.1f",
+            atomic_load(&audio.decoded),atomic_load(&audio.played),atomic_load(&audio.dropped),
+            audio.missing,audio.decodeErrors,audio.empty,audio.resumed,audio.peakDepth,1000*audio.maxWait);
+}
+
+// AirPlay screen mirroring uses 44.1 kHz. A single reader owns this
+// converter and feeds the same bounded PCM queue as the ordinary route.
+static bool prepareDirectCodec(unsigned type){
+    if(audio.decoder){AudioConverterDispose(audio.decoder); audio.decoder=NULL;}
+    audio.directFormat=0;
+    audio.partialFrames=0;
+    audio.plan.discontinuity=true;
+    if(type!=8 && type!=2 && type!=1) return false;
+    if(type!=1){
+        AudioStreamBasicDescription encoded={.mFormatID=type==8?kAudioFormatMPEG4AAC_ELD:kAudioFormatAppleLossless,
+            .mSampleRate=44100,.mChannelsPerFrame=2,.mFramesPerPacket=type==8?480:352};
+        AudioStreamBasicDescription pcm=outputFormat(44100);
+        if(AudioConverterNew(&encoded,&pcm,&audio.decoder)) return false;
+        if(type==2){
+            const uint8_t cookie[]={0,0,1,96,0,16,40,10,14,2,0,255,0,0,0,0,0,0,0,0,0,0,172,68};
+            if(AudioConverterSetProperty(audio.decoder,kAudioConverterDecompressionMagicCookie,sizeof cookie,cookie)) return false;
+        }
+    }
+    audio.directFormat=type;
+    NSLog(@"IMirror direct audio format=%u sampleRate=44100",type);
+    return true;
+}
+
+void mirrorAudioDirectPacket(unsigned type,NSData *data){
+    if(!mirrorAudioAvailable() || !data.length || data.length>65536) return;
+    if(type!=audio.directFormat && !prepareDirectCodec(type)){
+        NSLog(@"IMirror direct audio unavailable format=%u",type);
+        atomic_store(&audio.failed,true);
+        return;
+    }
+    const int16_t *source=data.bytes;
+    int16_t samples[FramesPerPacket*2];
+    UInt32 frames=(UInt32)(data.length/4);
+    if(type!=1){
+        frames=type==8?480:352;
+        DecoderInput input={.data=(uint8_t *)data.bytes,.length=(UInt32)data.length,.frames=frames};
+        AudioBufferList pcm={.mNumberBuffers=1,.mBuffers={{2,PCMBytes,samples}}};
+        OSStatus result=AudioConverterFillComplexBuffer(audio.decoder,decoderInput,&input,&frames,&pcm,NULL);
+        if(result || !frames || frames>FramesPerPacket || pcm.mBuffers[0].mDataByteSize!=frames*4){
+            if(!audio.decodeErrors++) NSLog(@"IMirror direct audio decoder error %d",(int)result);
+            audio.dropped++;audio.plan.discontinuity=true;
+            AudioConverterReset(audio.decoder);
+            return;
+        }
+        source=samples;
+    }
+    while(frames){
+        unsigned take=MIN(frames,FramesPerPacket-audio.partialFrames);
+        memcpy(audio.partial+2*audio.partialFrames,source,take*4);
+        audio.partialFrames+=take;
+        if(audio.partialFrames==FramesPerPacket){
+            playDecoded(audio.partial,nowSec());
+            audio.partialFrames=0;
+        }
+        source+=2*take;frames-=take;
+    }
+}
+
 // Receiver reports are sent only to the endpoint that sent RTP from the
 // selected device, never to a host supplied by an incoming control packet.
 static void receiveAudio(void) {
@@ -213,20 +304,7 @@ static void receiveAudio(void) {
             AudioConverterReset(audio.decoder);
             continue;
         }
-        double previous=atomic_exchange(&audio.lastDecoded,now);
-        if(previous && now-previous>audio.maxWait) audio.maxWait=now-previous;
-        ++audio.decoded;
-        bool audible=mirrorAudioHasSignal(samples,FramesPerPacket*2);
-        if(audible) atomic_store(&audio.lastDecodedSignal,now);
-        if(audible && !audio.signal){
-            audio.signal=YES;
-            NSLog(@"Mirror audio non-silent PCM received");
-        }
-        queueAudio(samples,audible);
-        if(audio.decoded==100 || audio.decoded==2000 || audio.decoded%6000==0)
-            NSLog(@"Mirror audio decoded=%llu played=%llu dropped=%llu missing=%llu errors=%llu empty=%llu resumed=%llu peak=%u maxWaitMs=%.1f",
-                atomic_load(&audio.decoded),atomic_load(&audio.played),atomic_load(&audio.dropped),
-                audio.missing,audio.decodeErrors,audio.empty,audio.resumed,audio.peakDepth,1000*audio.maxWait);
+        playDecoded(samples,now);
     }
 }
 

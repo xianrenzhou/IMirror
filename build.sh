@@ -35,6 +35,10 @@ xcrun swiftc -swift-version 6 -parse-as-library -O -I "$work" -import-objc-heade
 xcrun swift Tools/Icon.swift "$work/Mirror.iconset"
 iconutil -c icns -o "$app/Contents/Resources/Mirror.icns" "$work/Mirror.iconset"
 cp "$work/Mirror.iconset/icon_256x256.png" "$artifacts/Preview.png"
+if [[ "${IMIRROR_AIRPLAY:-0}" == 1 ]]; then
+    bash Extras/DirectReceiver/build.sh "$app/Contents/Helpers" "$work/DirectReceiver"
+    mv "$app/Contents/Helpers/UxPlay-LICENSE" "$app/Contents/Resources/"
+fi
 codesign --force --sign - --options runtime --timestamp=none "$app"
 codesign --verify --strict --deep "$app"
 target="$artifacts/IMirror.app"

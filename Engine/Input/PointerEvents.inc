@@ -38,7 +38,7 @@ static ScrollConversion convertScroll(NSEvent *event,ScrollReport *out){
 }
 
 - (BOOL)mapEvent:(NSEvent*)event x:(double*)x y:(double*)y pointer:(BOOL)pointer {
-    if(controlPaused() || deviceNeedsAttention() || mirror.display.updating || mirror.display.videoSize.width<=0 || mirror.display.videoSize.height<=0) return NO;
+    if(_host.status.paused || _host.status.attention || _display->updating || _display->videoSize.width<=0 || _display->videoSize.height<=0) return NO;
     // Stay in the view's own (flipped, points) space. Backing conversion is NOT
     // used on purpose: -convertPointToBacking:/-convertRectToBacking: map into the
     // unflipped backing store, which negates y on a flipped view (measured: view
@@ -48,14 +48,14 @@ static ScrollConversion convertScroll(NSEvent *event,ScrollReport *out){
     NSRect bounds=self.bounds;
     NSPoint point=[self convertPoint:event.locationInWindow fromView:nil];
     if(!_keypad.hidden && NSPointInRect(point,_keypad.frame)) return NO;
-    NSRect content=AVMakeRectWithAspectRatioInsideRect(mirror.display.videoSize,bounds);
+    NSRect content=AVMakeRectWithAspectRatioInsideRect(_display->videoSize,bounds);
     if(content.size.width<=0 || content.size.height<=0 || !NSPointInRect(point,content)){
         return NO;
     }
     *x=(point.x-content.origin.x)/content.size.width;
     *y=(point.y-content.origin.y)/content.size.height; // flipped view: top-left is (0,0)
     if(!pointer){
-        CGPoint native=ipbRotateUnit(CGPointMake(*x,*y),-inputRotation());
+        CGPoint native=ipbRotateUnit(CGPointMake(*x,*y),-_host.inputRotation);
         *x=native.x; *y=native.y;
     }
     return YES;
@@ -63,126 +63,130 @@ static ScrollConversion convertScroll(NSEvent *event,ScrollReport *out){
 
 // Compatibility path for devices without the wired iPad wheel profile.
 - (void)wheelDrag:(NSEvent*)event time:(double)t {
-    if(mirror.display.updating || (mirror.input.pointer.pressed && !mirror.input.pointer.wheelDragging)) return;
+    if(_display->updating || (_input->pointer.pressed && !_input->pointer.wheelDragging)) return;
     double x,y;
     if(![self mapEvent:event x:&x y:&y pointer:YES]) return;
-    NSRect rect=AVMakeRectWithAspectRatioInsideRect(mirror.display.videoSize,self.bounds);
+    NSRect rect=AVMakeRectWithAspectRatioInsideRect(_display->videoSize,self.bounds);
     double dx=event.scrollingDeltaX/rect.size.width,dy=event.scrollingDeltaY/rect.size.height;
     double dist=hypot(dx,dy);
     if(!isfinite(dist) || dist<0.00001) return;
-    double step=MIN(.34,MAX(mirror.input.pointer.wheelDragging?.007:.048,dist));
+    double step=MIN(.34,MAX(_input->pointer.wheelDragging?.007:.048,dist));
     dx*=step/dist; dy*=step/dist;
-    if(!mirror.input.pointer.wheelDragging) {
-        releaseScroll(t);
-        mirror.input.pointer.origin=CGPointMake(MAX(.045,MIN(.955,x)),MAX(.045,MIN(.955,y)));
-        if((mirror.input.pointer.origin.x<.09 && dx<0) || (mirror.input.pointer.origin.x>.91 && dx>0))
-            mirror.input.pointer.origin.x-=copysign(.08,dx);
-        if((mirror.input.pointer.origin.y<.09 && dy<0) || (mirror.input.pointer.origin.y>.91 && dy>0))
-            mirror.input.pointer.origin.y-=copysign(.08,dy);
-        mirror.input.pointer.target=mirror.input.pointer.position=mirror.input.pointer.origin;
-        CGPoint point=ipbRotateUnit(mirror.input.pointer.origin,-inputRotation());
-        mirror.input.pointer.mode=Touch; mirror.input.pointer.pressed=mirror.input.pointer.wheelDragging=YES;
-        mirror.input.gesture++; mirror.input.pointer.generation=atomic_load(&mirror.input.generation);
-        mirror.input.pointer.x=point.x; mirror.input.pointer.y=point.y;
-        submit(Down,mirror.input.gesture,mirror.input.pointer.generation,mirror.input.pointer.x,mirror.input.pointer.y,t);
-        mirror.input.pointer.timer=[NSTimer timerWithTimeInterval:1.0/90 repeats:YES block:^(NSTimer *timer){
-            if(!mirror.input.pointer.wheelDragging || mirror.closing || atomic_load(&mirror.failure)) { [timer invalidate]; return; }
-            double time=nowSec();
-            double a=mirror.input.pointer.target.x-mirror.input.pointer.position.x,b=mirror.input.pointer.target.y-mirror.input.pointer.position.y;
+    if(!_input->pointer.wheelDragging) {
+        mirrorReleaseScroll(_input,t);
+        _input->pointer.origin=CGPointMake(MAX(.045,MIN(.955,x)),MAX(.045,MIN(.955,y)));
+        if((_input->pointer.origin.x<.09 && dx<0) || (_input->pointer.origin.x>.91 && dx>0))
+            _input->pointer.origin.x-=copysign(.08,dx);
+        if((_input->pointer.origin.y<.09 && dy<0) || (_input->pointer.origin.y>.91 && dy>0))
+            _input->pointer.origin.y-=copysign(.08,dy);
+        _input->pointer.target=_input->pointer.position=_input->pointer.origin;
+        CGPoint point=ipbRotateUnit(_input->pointer.origin,-_host.inputRotation);
+        _input->pointer.mode=Touch; _input->pointer.pressed=_input->pointer.wheelDragging=YES;
+        _input->gesture++; _input->pointer.generation=atomic_load(&_input->generation);
+        _input->pointer.x=point.x; _input->pointer.y=point.y;
+        mirrorSubmit(_input,Down,_input->gesture,_input->pointer.generation,_input->pointer.x,_input->pointer.y,t);
+        MirrorInputState *channel=_input;
+        id<MirrorViewHost> host=_host;
+        _input->pointer.timer=[NSTimer timerWithTimeInterval:1.0/90 repeats:YES block:^(NSTimer *timer){
+            if(!channel->pointer.wheelDragging || host.status.closing || host.status.failed) { [timer invalidate]; return; }
+            double time=mirrorInputNow(channel);
+            double a=channel->pointer.target.x-channel->pointer.position.x,b=channel->pointer.target.y-channel->pointer.position.y;
             double remaining=hypot(a,b);
             if(remaining<.0001){
-                if(time>=mirror.input.pointer.deadline) releaseMouse(time);
+                if(time>=channel->pointer.deadline) mirrorReleaseMouse(channel,time);
                 return;
             }
             double fraction=MIN(1.,.046/remaining);
-            mirror.input.pointer.position.x+=a*fraction; mirror.input.pointer.position.y+=b*fraction;
-            CGPoint p=ipbRotateUnit(mirror.input.pointer.position,-inputRotation());
-            mirror.input.pointer.x=p.x; mirror.input.pointer.y=p.y;
-            submit(Move,mirror.input.gesture,mirror.input.pointer.generation,p.x,p.y,time);
+            channel->pointer.position.x+=a*fraction; channel->pointer.position.y+=b*fraction;
+            CGPoint p=ipbRotateUnit(channel->pointer.position,-host.inputRotation);
+            channel->pointer.x=p.x; channel->pointer.y=p.y;
+            mirrorSubmit(channel,Move,channel->gesture,channel->pointer.generation,p.x,p.y,time);
         }];
-        [[NSRunLoop mainRunLoop] addTimer:mirror.input.pointer.timer forMode:NSRunLoopCommonModes];
+        [[NSRunLoop mainRunLoop] addTimer:_input->pointer.timer forMode:NSRunLoopCommonModes];
     }
-    mirror.input.pointer.target.x=MAX(.04,MIN(.96,mirror.input.pointer.target.x+dx));
-    mirror.input.pointer.target.y=MAX(.04,MIN(.96,mirror.input.pointer.target.y+dy));
-    mirror.input.pointer.deadline=t+.125;
+    _input->pointer.target.x=MAX(.04,MIN(.96,_input->pointer.target.x+dx));
+    _input->pointer.target.y=MAX(.04,MIN(.96,_input->pointer.target.y+dy));
+    _input->pointer.deadline=t+.125;
 }
-static void sendWheelStep(double now){
+static void sendWheelStep(MirrorInputState *_input,double now){
     CGPoint v;
-    unsigned phase=wheelStep(&mirror.input.scroll.motion,&v);
+    unsigned phase=wheelStep(&_input->scroll.motion,&v);
     if(!phase){
-        if(now>=mirror.input.scroll.motion.endAfter) releaseScroll(now);
+        if(now>=_input->scroll.motion.endAfter) mirrorReleaseScroll(_input,now);
         return;
     }
     ScrollReport scroll={.rawX=scrollRawValue(v.x),.rawY=scrollRawValue(v.y),
         .accelX=v.x,.accelY=v.y,.starts=phase==1,.phase=phase};
-    submitEvent((Event){.kind=ScrollPrecise,.mode=Scroll,.gesture=mirror.input.scroll.gesture,
-        .generation=mirror.input.scroll.generation,.submit=now,.pointerValid=YES,
-        .pointerX=mirror.input.scroll.motion.pointer.x,.pointerY=mirror.input.scroll.motion.pointer.y,.scroll=scroll},nil);
+    mirrorSubmitEvent(_input,(Event){.kind=ScrollPrecise,.mode=Scroll,.gesture=_input->scroll.gesture,
+        .generation=_input->scroll.generation,.submit=now,.pointerValid=YES,
+        .pointerX=_input->scroll.motion.pointer.x,.pointerY=_input->scroll.motion.pointer.y,.scroll=scroll},nil);
 }
 - (void)phasedWheel:(NSEvent*)event time:(double)t {
-    if(mirror.display.updating || mirror.input.pointer.pressed) return;
+    if(_display->updating || _input->pointer.pressed) return;
     double x,y;
     if(![self mapEvent:event x:&x y:&y pointer:YES]) return;
-    NSRect rect=AVMakeRectWithAspectRatioInsideRect(mirror.display.videoSize,self.bounds);
-    WheelMotion next=mirror.input.scroll.motion;
+    NSRect rect=AVMakeRectWithAspectRatioInsideRect(_display->videoSize,self.bounds);
+    WheelMotion next=_input->scroll.motion;
     if(!wheelAccumulate(&next,CGPointMake(x,y),rect.size,event.scrollingDeltaX,event.scrollingDeltaY,t)) return;
-    if(!mirror.input.scroll.timer){
-        releaseScroll(t);
-        mirror.input.scroll.motion=next;
-        mirror.input.scroll.active=mirror.input.scroll.precise=YES; mirror.input.scroll.momentum=NO;
-        mirror.input.scroll.gesture=++mirror.input.gesture;
-        mirror.input.scroll.generation=atomic_load(&mirror.input.generation);
-        sendWheelStep(t);
-        mirror.input.scroll.timer=[NSTimer timerWithTimeInterval:1.0/60 repeats:YES block:^(NSTimer *timer){
-            if(mirror.input.scroll.timer!=timer || mirror.closing || atomic_load(&mirror.failure)){ [timer invalidate]; return; }
-            sendWheelStep(nowSec());
+    if(!_input->scroll.timer){
+        mirrorReleaseScroll(_input,t);
+        _input->scroll.motion=next;
+        _input->scroll.active=_input->scroll.precise=YES; _input->scroll.momentum=NO;
+        _input->scroll.gesture=++_input->gesture;
+        _input->scroll.generation=atomic_load(&_input->generation);
+        sendWheelStep(_input,t);
+        MirrorInputState *channel=_input;
+        id<MirrorViewHost> host=_host;
+        _input->scroll.timer=[NSTimer timerWithTimeInterval:1.0/60 repeats:YES block:^(NSTimer *timer){
+            if(channel->scroll.timer!=timer || host.status.closing || host.status.failed){ [timer invalidate]; return; }
+            sendWheelStep(channel,mirrorInputNow(channel));
         }];
-        [[NSRunLoop mainRunLoop] addTimer:mirror.input.scroll.timer forMode:NSRunLoopCommonModes];
-    }else mirror.input.scroll.motion=next;
+        [[NSRunLoop mainRunLoop] addTimer:_input->scroll.timer forMode:NSRunLoopCommonModes];
+    }else _input->scroll.motion=next;
 }
 - (void)scrollWheel:(NSEvent*)event {
-    [mirror.input.macros cancelModifierTap];
-    double t=nowSec();
-    if(!mirror.ready || mirror.closing || atomic_load(&mirror.failure)) return;
-    if(controlPaused() || deviceNeedsAttention()) return;
+    [_input->macros cancelModifierTap];
+    double t=mirrorInputNow(_input);
+    if(!_host.status.ready || _host.status.closing || _host.status.failed) return;
+    if(_host.status.paused || _host.status.attention) return;
     if(!event.phase && !event.momentumPhase){
-        if(mirror.route.transport==MirrorTransportWired && mirror.device.capabilities.phasedUSBWheel) [self phasedWheel:event time:t];
+        if(_host.status.transport==MirrorTransportWired && _host.capabilities.phasedUSBWheel) [self phasedWheel:event time:t];
         else [self wheelDrag:event time:t];
         return;
     }
-    if(mirror.input.scroll.timer) releaseScroll(t);
-    if(mirror.input.pointer.wheelDragging) releaseMouse(t);
+    if(_input->scroll.timer) mirrorReleaseScroll(_input,t);
+    if(_input->pointer.wheelDragging) mirrorReleaseMouse(_input,t);
 
-    Event input={.generation=atomic_load(&mirror.input.generation),.kind=event.hasPreciseScrollingDeltas?ScrollPrecise:ScrollWheel,
+    Event input={.generation=atomic_load(&_input->generation),.kind=event.hasPreciseScrollingDeltas?ScrollPrecise:ScrollWheel,
         .submit=t,.mode=Scroll};
     double px=0,py=0;
     input.pointerValid=[self mapEvent:event x:&px y:&py pointer:YES];
     input.pointerX=px; input.pointerY=py;
     // Reject a new gesture outside the video, but allow an in-flight end.
-    if(!input.pointerValid && !mirror.input.scroll.active) return;
-    if(mirror.input.pointer.pressed){ mirror.input.scroll.momentumAllowed=NO; return; }
+    if(!input.pointerValid && !_input->scroll.active) return;
+    if(_input->pointer.pressed){ _input->scroll.momentumAllowed=NO; return; }
     ScrollConversion result=convertScroll(event,&input.scroll);
     if(result!=ScrollOK){
-        if(result!=ScrollStationary) releaseScroll(t);
+        if(result!=ScrollStationary) mirrorReleaseScroll(_input,t);
         return;
     }
     BOOL precise=event.hasPreciseScrollingDeltas && (event.phase || event.momentumPhase),momentum=input.scroll.momentum!=0;
     BOOL begin=input.scroll.phase==1 || input.scroll.phase==128 || input.scroll.momentum==2;
-    if(mirror.input.scroll.active && (mirror.input.scroll.precise!=precise || mirror.input.scroll.momentum!=momentum)){
-        releaseScroll(t); // ordered END before any new source; continuations below are rejected
+    if(_input->scroll.active && (_input->scroll.precise!=precise || _input->scroll.momentum!=momentum)){
+        mirrorReleaseScroll(_input,t); // ordered END before any new source; continuations below are rejected
     }
-    if(!mirror.input.scroll.active){
-        if((precise && !begin) || (momentum && !mirror.input.scroll.momentumAllowed)){
+    if(!_input->scroll.active){
+        if((precise && !begin) || (momentum && !_input->scroll.momentumAllowed)){
             return;
         }
-        mirror.input.scroll.active=YES; mirror.input.scroll.precise=precise; mirror.input.scroll.momentum=momentum;
-        mirror.input.scroll.generation=input.generation; mirror.input.scroll.gesture=++mirror.input.gesture;
+        _input->scroll.active=YES; _input->scroll.precise=precise; _input->scroll.momentum=momentum;
+        _input->scroll.generation=input.generation; _input->scroll.gesture=++_input->gesture;
         input.scroll.starts=YES;
     }
-    input.gesture=mirror.input.scroll.gesture; input.generation=mirror.input.scroll.generation;
-    mirror.input.scroll.momentumAllowed=precise && input.scroll.phase==4;
-    if(input.scroll.ends) mirror.input.scroll.active=NO;
-    submitEvent(input,nil);
+    input.gesture=_input->scroll.gesture; input.generation=_input->scroll.generation;
+    _input->scroll.momentumAllowed=precise && input.scroll.phase==4;
+    if(input.scroll.ends) _input->scroll.active=NO;
+    mirrorSubmitEvent(_input,input,nil);
 }
 // AppKit otherwise takes over the transparent title bar before mouseDown:,
 // including most of the FPS overlay. Keep the very top for device swipes.
@@ -196,42 +200,42 @@ static void sendWheelStep(double now){
 }
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { return [self startsWindowDrag:event]; }
 - (void)mouseDown:(NSEvent*)event {
-    [mirror.input.macros cancelModifierTap];
-    double t=nowSec(),x,y; // real AppKit arrival, before conversion/submission
-    if(mirror.input.pointer.wheelDragging) releaseMouse(t);
-    if(!mirror.ready || mirror.closing || mirror.input.pointer.pressed || atomic_load(&mirror.failure)) return;
+    [_input->macros cancelModifierTap];
+    double t=mirrorInputNow(_input),x,y; // real AppKit arrival, before conversion/submission
+    if(_input->pointer.wheelDragging) mirrorReleaseMouse(_input,t);
+    if(!_host.status.ready || _host.status.closing || _input->pointer.pressed || _host.status.failed) return;
 
     if([self startsWindowDrag:event]){
-        releaseScroll(t);
+        mirrorReleaseScroll(_input,t);
         NSPoint cursor=[self.window convertPointToScreen:event.locationInWindow];
         [_bar showForWindow:self.window];
         [_bar beginDragAtScreenPoint:cursor];
         return;
     }
     if(![self mapEvent:event x:&x y:&y pointer:NO]) return;
-    releaseScroll(t);
-    CGPoint displayPoint=ipbRotateUnit(CGPointMake(x,y),inputRotation());
-    mirror.input.pointer.mode=displayPoint.y>=1.0-BottomEdgeFraction?BottomEdge:Touch;
-    mirror.input.pointer.edgeQuarter=(-inputRotation())&3;
-    mirror.input.pointer.pressed=YES; mirror.input.gesture++; mirror.input.pointer.generation=atomic_load(&mirror.input.generation);
-    mirror.input.pointer.x=x; mirror.input.pointer.y=y; submit(Down,mirror.input.gesture,mirror.input.pointer.generation,x,y,t);
+    mirrorReleaseScroll(_input,t);
+    CGPoint displayPoint=ipbRotateUnit(CGPointMake(x,y),_host.inputRotation);
+    _input->pointer.mode=displayPoint.y>=1.0-BottomEdgeFraction?BottomEdge:Touch;
+    _input->pointer.edgeQuarter=(-_host.inputRotation)&3;
+    _input->pointer.pressed=YES; _input->gesture++; _input->pointer.generation=atomic_load(&_input->generation);
+    _input->pointer.x=x; _input->pointer.y=y; mirrorSubmit(_input,Down,_input->gesture,_input->pointer.generation,x,y,t);
 }
 - (void)mouseDragged:(NSEvent*)event {
     if(_bar.dragging){ [_bar dragToScreenPoint:NSEvent.mouseLocation]; return; }
-    double t=nowSec(),x,y;
-    if(mirror.input.pointer.wheelDragging || !mirror.input.pointer.pressed || !mirror.ready || mirror.closing) return;
+    double t=mirrorInputNow(_input),x,y;
+    if(_input->pointer.wheelDragging || !_input->pointer.pressed || !_host.status.ready || _host.status.closing) return;
 
     if(![self mapEvent:event x:&x y:&y pointer:NO]) return;
-    mirror.input.pointer.x=x; mirror.input.pointer.y=y; submit(Move,mirror.input.gesture,mirror.input.pointer.generation,x,y,t);
+    _input->pointer.x=x; _input->pointer.y=y; mirrorSubmit(_input,Move,_input->gesture,_input->pointer.generation,x,y,t);
 }
 - (void)mouseUp:(NSEvent*)event {
     if(_bar.dragging){ [_bar endDrag]; return; }
-    double t=nowSec(),x,y;
-    if(mirror.input.pointer.wheelDragging || !mirror.input.pointer.pressed) return;
+    double t=mirrorInputNow(_input),x,y;
+    if(_input->pointer.wheelDragging || !_input->pointer.pressed) return;
     if([self mapEvent:event x:&x y:&y pointer:NO]){
-        if(hypot(x-mirror.input.pointer.x,y-mirror.input.pointer.y)>.01) submit(Move,mirror.input.gesture,mirror.input.pointer.generation,x,y,t);
-        mirror.input.pointer.x=x; mirror.input.pointer.y=y;
+        if(hypot(x-_input->pointer.x,y-_input->pointer.y)>.01) mirrorSubmit(_input,Move,_input->gesture,_input->pointer.generation,x,y,t);
+        _input->pointer.x=x; _input->pointer.y=y;
     }
     // An outside UP is rejected as a position, then ends at the last valid point.
-    releaseMouse(t);
+    mirrorReleaseMouse(_input,t);
 }

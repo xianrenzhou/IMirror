@@ -21,12 +21,12 @@
     [_meter resetHealth];
     _suggestedSmooth=NO;
     [self updateSession];
-    if(deviceNeedsAttention() || ![_bar showForWindow:self.window]) return;
+    if(_host.status.attention || ![_bar showForWindow:self.window]) return;
     [_bar deferHide:3.0];
     [_bar layoutSubtreeIfNeeded];
     [_bar.route setNeedsDisplay:YES];
     [_panel displayIfNeeded];
-    NSLog(@"Mirror bar label usb=%d visible=%d",mirror.route.transport==MirrorTransportWired,
+    NSLog(@"Mirror bar label usb=%d visible=%d",_host.status.transport==MirrorTransportWired,
           _panel.visible && !_bar.route.hidden && _bar.route.frame.size.width>0);
 }
 - (void)updateTrackingAreas {
@@ -54,8 +54,8 @@
     for(NSMenuItem *item in menu.itemArray){
         if(item.action!=@selector(performControl:)) continue;
         NSString *symbol=bindings[item.tag].symbol;
-        if(item.tag==LockAction && mirror.device.screenOff) symbol=@"sun.max";
-        if(item.tag==RotateLeft && mirror.display.rotationLocked) symbol=@"lock.rotation";
+        if(item.tag==LockAction && _host.status.screenOff) symbol=@"sun.max";
+        if(item.tag==RotateLeft && _display->rotationLocked) symbol=@"lock.rotation";
         if(item.tag==MuteAction) item.image=_bar.speaker.image;
         else if(symbol) item.image=[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
     }
@@ -65,7 +65,7 @@
     [self popUpBarMenu:[self moreMenu] sender:sender];
 }
 - (void)showMacros:(NSButton *)sender {
-    [self popUpBarMenu:[mirror.input.macros.menu copy] sender:sender];
+    [self popUpBarMenu:[_input->macros.menu copy] sender:sender];
 }
 - (void)popUpBarMenu:(NSMenu *)menu sender:(NSButton *)sender {
     [_bar keepVisible];
@@ -91,7 +91,8 @@
     _panel.collectionBehavior=NSWindowCollectionBehaviorFullScreenNone|NSWindowCollectionBehaviorIgnoresCycle;
     NSGlassEffectView *glass=[[NSGlassEffectView alloc] initWithFrame:_panel.contentView.bounds];
     glass.cornerRadius=barHeight/2;
-    _bar=[[MirrorBar alloc] initWithTarget:self];
+    id<MirrorViewHost> host=_host;
+    _bar=[[MirrorBar alloc] initWithTarget:self name:(_host.name ?: _host.family) closing:^BOOL{ return host.status.closing; }];
     _bar.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
     glass.contentView=_bar;
     _panel.contentView=glass;
@@ -142,7 +143,22 @@
         item.target=self;
         if(item.tag==ToggleMeter){
             _meterMenu=item;
+            if(_host.directInstalled){
+                NSMenuItem *mode=[menu addItemWithTitle:MirrorText(@"Wireless Mode") action:nil keyEquivalent:@""];
+                mode.submenu=[[NSMenu alloc] initWithTitle:mode.title];
+                NSArray *names=@[MirrorText(@"Standard Wi-Fi"),MirrorText(@"AirPlay Direct (AWDL)")];
+                for(NSInteger index=0;index<2;index++){
+                    NSMenuItem *option=[mode.submenu addItemWithTitle:names[index] action:@selector(selectWirelessMode:) keyEquivalent:@""];
+                    option.target=self; option.tag=index;
+                    option.toolTip=index==1?IMDirectPanel.playbackHint:MirrorText(@"Remember this device’s wireless mode. Switching reconnects the wireless session.");
+                }
+                [mode.submenu addItem:NSMenuItem.separatorItem];
+                NSMenuItem *forget=[mode.submenu addItemWithTitle:MirrorText(@"Forget AirPlay Pairing…")
+                    action:@selector(forgetAirPlay:) keyEquivalent:@""];
+                forget.target=self;
+            }
             NSMenuItem *rates=[menu addItemWithTitle:MirrorText(@"Video Bitrate") action:nil keyEquivalent:@""];
+            rates.hidden=_host.status.direct;
             rates.submenu=[[NSMenu alloc] initWithTitle:rates.title];
             for(int i=0;i<MirrorQualityCount;i++){
                 int32_t mbps=mirrorQualities[i].mbps;
@@ -152,65 +168,89 @@
                 NSMenuItem *rate=[rates.submenu addItemWithTitle:text action:@selector(changeQuality:) keyEquivalent:@""];
                 rate.tag=mbps;
                 rate.target=self;
-                rate.state=mirrorNegotiatedMbps()==mbps?NSControlStateValueOn:NSControlStateValueOff;
+                rate.state=_host.status.negotiatedMbps==mbps?NSControlStateValueOn:NSControlStateValueOff;
                 rate.toolTip=MirrorText(@"Set the video bitrate limit for this session. Changing it briefly reconnects the device.");
             }
+            _bufferMenu=[menu addItemWithTitle:MirrorText(@"Adaptive Wi-Fi Buffering") action:@selector(toggleBuffering:) keyEquivalent:@""];
+            _bufferMenu.target=self;
+            _bufferMenu.toolTip=MirrorText(@"Smooth uneven Wi-Fi delivery with up to 50 ms of video buffering. USB is unaffected.");
             _qualityMenu=[menu addItemWithTitle:@"" action:@selector(changeQuality:) keyEquivalent:@""];
             _qualityMenu.target=self;
+            _qualityMenu.hidden=_host.status.direct;
             _qualityMenu.toolTip=MirrorText(@"Switching briefly reconnects the device. The next session starts in HD when available.");
         }
         if(item.tag==LockAction) _lockMenu=item;
         if(item.tag==MuteAction){
             _soundMenu=item;
-            if(mirror.sound.linkKey){
-                NSString *title=[NSString stringWithFormat:MirrorText(@"Link Audio with This %@"),mirror.device.family];
+            if(_host.sound.canLink){
+                NSString *title=[NSString stringWithFormat:MirrorText(@"Link Audio with This %@"),_host.family];
                 _linkMenu=[menu addItemWithTitle:title action:@selector(toggleSoundLink:) keyEquivalent:@""];
                 _linkMenu.target=self;
-                _linkMenu.toolTip=[NSString stringWithFormat:MirrorText(@"When playback starts, mute your %@ if audio is playing on the Mac. Restore device audio when Mac playback is off."),mirror.device.family];
+                _linkMenu.toolTip=[NSString stringWithFormat:MirrorText(@"When playback starts, mute your %@ if audio is playing on the Mac. Restore device audio when Mac playback is off."),_host.family];
             }
         }
     }
-    if(!mirror.input.macros){
-        NSURL *support=[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-        IMMacroStore *store=[[IMMacroStore alloc] initWithRoot:[support URLByAppendingPathComponent:@"IMirror/Macros"]
-                                                       device:mirror.device.identifier];
-        mirror.input.macros=[[IMMacroController alloc] initWithStore:store];
-    }
+    [_host prepareMacros];
     [menu addItem:NSMenuItem.separatorItem];
     NSMenuItem *macros=[menu addItemWithTitle:MirrorText(@"Macros") action:nil keyEquivalent:@""];
     macros.image=[NSImage imageWithSystemSymbolName:@"record.circle" accessibilityDescription:nil];
-    [mirror.input.macros installIn:main controls:macros];
+    [_input->macros installIn:main controls:macros];
 }
 
+- (void)forgetAirPlay:(id)sender {
+    if(!_host.status.ready || _host.status.pending || _host.status.closing || self.window.attachedSheet || !_host.hasPairing) return;
+    NSAlert *alert=[NSAlert new];
+    alert.messageText=MirrorText(@"Forget AirPlay Pairing?");
+    alert.informativeText=MirrorText(@"Only this device’s AirPlay pairing on this Mac will be removed. The next direct connection will need a new code.");
+    [alert addButtonWithTitle:MirrorText(@"Cancel")];
+    [alert addButtonWithTitle:MirrorText(@"Forget Pairing")].hasDestructiveAction=YES;
+    id<MirrorViewHost> host=_host;
+    [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response){
+        if(response!=NSAlertSecondButtonReturn || host.status.closing || host.status.pending) return;
+        if(![host forgetPairing]){
+            NSAlert *failure=[NSAlert new];
+            failure.messageText=MirrorText(@"Couldn’t remove AirPlay pairing");
+            [failure runModal];
+        }else if(!host.status.direct) [self->_notice showMessage:MirrorText(@"AirPlay pairing removed") symbol:@"checkmark"];
+    }];
+}
+- (void)selectWirelessMode:(NSMenuItem *)sender {
+    if(sender.state==NSControlStateValueOn || !_host.status.ready || self.window.attachedSheet) return;
+    [_host selectDirect:sender.tag==1];
+    if(_host.status.transport==MirrorTransportWired)
+        [_notice showMessage:MirrorText(@"Saved for the next wireless session") symbol:@"wifi"];
+}
 - (void)toggleSoundLink:(NSMenuItem *)sender {
-    if(!mirror.sound.linkKey || mirror.sound.busy || !mirror.ready || mirror.closing || self.window.attachedSheet) return;
-    mirror.sound.handoff.pending=false;
-    mirror.sound.linked=!mirror.sound.linked;
-    [NSUserDefaults.standardUserDefaults setBool:mirror.sound.linked forKey:mirror.sound.linkKey];
+    if(!_host.status.ready || _host.status.closing || self.window.attachedSheet || ![_host toggleSoundLink]) return;
     [self updateSession];
-    [_notice showMessage:[NSString stringWithFormat:mirror.sound.linked?
-        MirrorText(@"Audio will sync on the next toggle or connection to your %@"):MirrorText(@"Audio link off for this %@"),mirror.device.family] symbol:@"link"];
+    [_notice showMessage:[NSString stringWithFormat:_host.sound.linked?
+        MirrorText(@"Audio will sync on the next toggle or connection to your %@"):MirrorText(@"Audio link off for this %@"),_host.family] symbol:@"link"];
+}
+
+- (BOOL)canToggleBuffering {
+    return _host.status.transport==MirrorTransportNetwork && _host.status.ready && !_host.status.closing &&
+        !_host.status.pending && !self.window.attachedSheet && !_host.status.failed;
+}
+- (void)toggleBuffering:(id)sender {
+    if(![self canToggleBuffering] || ![_host toggleBuffering]) return;
+    [self updateMeter];
 }
 
 - (BOOL)canChangeQuality {
-    return mirrorKnownTransport(mirror.route.transport) && mirror.ready && !mirror.closing && !mirror.route.pending &&
-        !deviceNeedsAttention() && !mirror.sound.busy && !self.window.attachedSheet &&
-        !atomic_load(&mirror.display.saving) && !atomic_load(&mirror.failure);
+    return !_host.status.direct && mirrorKnownTransport(_host.status.transport) && _host.status.ready && !_host.status.closing && !_host.status.pending &&
+        !_host.status.attention && !_host.sound.busy && !self.window.attachedSheet &&
+        !atomic_load(&_display->saving) && !_host.status.failed;
 }
 - (void)changeQuality:(id)sender {
     if(![self canChangeQuality]) return;
     if(![sender isKindOfClass:NSMenuItem.class] &&
-       (!sender || sender!=_smoothHint || mirror.route.transport!=MirrorTransportNetwork)) return;
-    int32_t rate=mirrorQuality([sender tag]).mbps;
-    if(!rate || rate==mirrorNegotiatedMbps()) return;
+       (!sender || sender!=_smoothHint || _host.status.transport!=MirrorTransportNetwork)) return;
     // Only an explicit button/menu action may restart a healthy session.
-    mirror.route.requestedMbps=(int32_t)rate;
-    mirror.route.pending=YES;
-    NSLog(@"Mirror user selected video rate=%d usb=%d",mirror.route.requestedMbps,mirror.route.transport==MirrorTransportWired);
+    [_host selectRate:(int32_t)[sender tag]];
 }
 - (void)suggestSmooth {
-    if(_suggestedSmooth || mirror.route.transport!=MirrorTransportNetwork || ![self canChangeQuality] || !mirrorDesktopProfile() ||
-       !_keypad.hidden || mirror.input.pointer.pressed || mirror.input.scroll.active || [self hasMarkedText]) return;
+    if(_suggestedSmooth || _host.status.transport!=MirrorTransportNetwork || ![self canChangeQuality] || !_host.status.desktop ||
+       !_keypad.hidden || _input->pointer.pressed || _input->scroll.active || [self hasMarkedText]) return;
     _suggestedSmooth=YES;
     NSButton *hint=[NSButton buttonWithTitle:MirrorText(@"Wi-Fi lag · Use Smooth") target:self action:@selector(changeQuality:)];
     hint.image=[NSImage imageWithSystemSymbolName:@"wifi.exclamationmark" accessibilityDescription:nil];
@@ -234,10 +274,12 @@
     });
 }
 - (void)updateMeter {
-    BOOL wireless=mirror.route.transport==MirrorTransportNetwork,hd=mirrorDesktopProfile();
+    BOOL wireless=_host.status.transport==MirrorTransportNetwork,hd=_host.status.desktop;
+    _bufferMenu.hidden=!wireless;
+    _bufferMenu.state=_host.status.buffering?NSControlStateValueOn:NSControlStateValueOff;
     _qualityMenu.tag=mirrorDefaultRate(!hd);
     _qualityMenu.title=hd?MirrorText(@"Switch to Smooth"):MirrorText(@"Switch to HD");
-    BOOL active=!deviceNeedsAttention() && !mirror.closing;
+    BOOL active=!_host.status.attention && !_host.status.closing;
     BOOL watch=active && wireless && hd && !_suggestedSmooth;
     if(!active || !wireless || !hd){
         [_smoothHint removeFromSuperview];
@@ -250,7 +292,10 @@
         return;
     }
     if(!_meter){
-        _meter=[[MirrorMeterView alloc] initWithFrame:NSMakeRect(0,0,172,26)];
+        id<MirrorViewHost> host=_host;
+        _meter=[[MirrorMeterView alloc] initWithFrame:NSMakeRect(0,0,172,26) source:^MirrorMeterSnapshot{
+            return host.meter;
+        }];
         [self addSubview:_meter positioned:NSWindowBelow relativeTo:_keypad];
     }
     // The HUD and the stall detector share the same socket sample.
@@ -265,44 +310,44 @@
 
 - (void)updateSession {
     [self updateMeter];
-    NSString *rotation=mirror.display.rotationLocked?MirrorText(@"Rotation Locked"):MirrorText(@"Rotate Left");
+    NSString *rotation=_display->rotationLocked?MirrorText(@"Rotation Locked"):MirrorText(@"Rotate Left");
     _bar.rotate.accessibilityLabel=rotation;
-    _bar.rotate.toolTip=mirror.display.rotationLocked?rotationHint():[rotation stringByAppendingFormat:@"  %@",mirrorShortcut(RotateLeft)];
-    _bar.rotate.image=[NSImage imageWithSystemSymbolName:mirror.display.rotationLocked?@"lock.rotation":@"rotate.left"
+    _bar.rotate.toolTip=_display->rotationLocked?_host.rotationHint:[rotation stringByAppendingFormat:@"  %@",mirrorShortcut(RotateLeft)];
+    _bar.rotate.image=[NSImage imageWithSystemSymbolName:_display->rotationLocked?@"lock.rotation":@"rotate.left"
                                   accessibilityDescription:rotation];
-    AudioSnapshot snapshot=mirrorAudioSnapshot();
-    BOOL available=mirrorAudioAvailable();
-    BOOL flowing=available && nowSec()-snapshot.lastDecoded<3;
-    _linkMenu.state=mirror.sound.linked?NSControlStateValueOn:NSControlStateValueOff;
-    NSString *sound=mirror.sound.busy?MirrorText(@"Switching audio…"):!available?MirrorText(@"Mirror audio unavailable"):mirror.sound.linked?
-        [NSString stringWithFormat:mirror.sound.muted?MirrorText(@"Play audio on Mac and mute %@"):MirrorText(@"Stop Mac playback and restore audio on %@"),mirror.device.family]:
-        (mirror.sound.muted?MirrorText(@"Turn On Mac Audio"):MirrorText(@"Stop Mac Audio"));
-    NSString *audioSymbol=mirror.sound.busy?@"arrow.triangle.2.circlepath":!available?@"speaker.badge.exclamationmark":mirror.sound.muted?@"speaker.slash":@"speaker.wave.2.fill";
-    NSString *soundStatus=!available?MirrorText(@"Unavailable"):mirror.sound.muted?MirrorText(@"Mac playback off"):
-        !flowing?MirrorText(@"Waiting for audio"):nowSec()-snapshot.lastPlayedSignal>=1?MirrorText(@"Connected, waiting for sound"):
-        mirrorOutputReady()?MirrorText(@"Playing"):MirrorText(@"Check Mac output and volume");
+    BOOL available=_host.audioAvailable;
+    BOOL flowing=available && mirrorInputNow(_input)-_host.lastDecoded<3;
+    _linkMenu.state=_host.sound.linked?NSControlStateValueOn:NSControlStateValueOff;
+    NSString *sound=_host.sound.busy?MirrorText(@"Switching audio…"):!available?MirrorText(@"Mirror audio unavailable"):_host.sound.linked?
+        [NSString stringWithFormat:_host.sound.muted?MirrorText(@"Play audio on Mac and mute %@"):MirrorText(@"Stop Mac playback and restore audio on %@"),_host.family]:
+        (_host.sound.muted?MirrorText(@"Turn On Mac Audio"):MirrorText(@"Stop Mac Audio"));
+    NSString *audioSymbol=_host.sound.busy?@"arrow.triangle.2.circlepath":!available?@"speaker.badge.exclamationmark":_host.sound.muted?@"speaker.slash":@"speaker.wave.2.fill";
+    NSString *soundStatus=!available?MirrorText(@"Unavailable"):_host.sound.muted?MirrorText(@"Mac playback off"):
+        !flowing?MirrorText(@"Waiting for audio"):mirrorInputNow(_input)-_host.lastPlayedSignal>=1?MirrorText(@"Connected, waiting for sound"):
+        _host.outputReady?MirrorText(@"Playing"):MirrorText(@"Check Mac output and volume");
     _bar.speaker.image=[NSImage imageWithSystemSymbolName:audioSymbol accessibilityDescription:sound];
     _bar.speaker.accessibilityLabel=sound;
-    _soundMenu.state=available && !mirror.sound.muted?NSControlStateValueOn:NSControlStateValueOff;
-    if(available && !mirror.sound.muted && mirror.sound.linked)
-        soundStatus=[soundStatus stringByAppendingFormat:MirrorText(@" · Playback volume %d%%  ⌘↑ ⌘↓"),mirror.sound.percent];
-    if(available && mirror.sound.handoff.pending)
-        soundStatus=[soundStatus stringByAppendingFormat:mirror.sound.muted?
-            MirrorText(@" · Will restore %@ audio when playback starts"):MirrorText(@" · Will mute %@ when playback starts"),mirror.device.family];
+    _soundMenu.state=available && !_host.sound.muted?NSControlStateValueOn:NSControlStateValueOff;
+    if(available && !_host.sound.muted && (_host.sound.linked || _host.status.direct))
+        soundStatus=[soundStatus stringByAppendingFormat:MirrorText(@" · Playback volume %d%%  ⌘↑ ⌘↓"),_host.sound.percent];
+    if(available && _host.sound.pending)
+        soundStatus=[soundStatus stringByAppendingFormat:_host.sound.muted?
+            MirrorText(@" · Will restore %@ audio when playback starts"):MirrorText(@" · Will mute %@ when playback starts"),_host.family];
     _bar.speaker.toolTip=[NSString stringWithFormat:@"%@  %@ · %@",sound,mirrorShortcut(MuteAction),soundStatus];
-    _bar.speaker.enabled=canChangeSound();
-    NSString *lock=[NSString stringWithFormat:(mirror.device.screenOff?MirrorText(@"Wake %@"):mirror.device.passcodeRequired?MirrorText(@"Turn Off %@ Screen"):MirrorText(@"Lock %@")),mirror.device.family];
+    _bar.speaker.enabled=_host.canChangeSound;
+    NSString *lock=[NSString stringWithFormat:(_host.status.screenOff?MirrorText(@"Wake %@"):_host.status.passcodeRequired?MirrorText(@"Turn Off %@ Screen"):MirrorText(@"Lock %@")),_host.family];
     _lockMenu.title=lock;
-    _bar.route.stringValue=mirror.device.screenOff?MirrorText(@"Asleep"):mirror.device.passcodeRequired?MirrorText(@"Locked"):mirrorTransportLabel(mirror.route.transport);
-    _bar.toolTip=[NSString stringWithFormat:MirrorText(@"%@ · %@    Drag to move window"),mirror.device.name,mirrorTransportLabel(mirror.route.transport)];
-    _bar.rotate.enabled=_bar.home.enabled=_bar.switcher.enabled=!deviceNeedsAttention() && !controlPaused() && !mirror.display.control.misses;
-    self.window.subtitle=mirror.device.screenOff?MirrorText(@"Screen off"):mirror.device.passcodeRequired?MirrorText(@"Unlock on the device"):mirrorTransportLabel(mirror.route.transport);
-    if(deviceNeedsAttention()){
+    NSString *routeName=_host.status.direct?(_host.status.directReady?@"AWDL":MirrorText(@"Connecting")):mirrorTransportLabel(_host.status.transport);
+    _bar.route.stringValue=_host.status.screenOff?MirrorText(@"Asleep"):_host.status.passcodeRequired?MirrorText(@"Locked"):routeName;
+    _bar.toolTip=[NSString stringWithFormat:MirrorText(@"%@ · %@    Drag to move window"),_host.name,routeName];
+    _bar.rotate.enabled=_bar.home.enabled=_bar.switcher.enabled=!_host.status.attention && !_host.status.paused && !_display->control.misses;
+    self.window.subtitle=_host.status.screenOff?MirrorText(@"Screen off"):_host.status.passcodeRequired?MirrorText(@"Unlock on the device"):routeName;
+    if(_host.status.attention){
         _keypad.hidden=YES;
-        _sleepSymbol.image=[NSImage imageWithSystemSymbolName:mirror.device.screenOff?@"moon.zzz":@"lock.fill" accessibilityDescription:nil];
-        _sleepTitle.stringValue=[NSString stringWithFormat:mirror.device.screenOff?MirrorText(@"%@ screen is off"):MirrorText(@"%@ is locked"),mirror.device.family];
-        _sleepNote.stringValue=mirror.device.screenOff?MirrorText(@"Press ⌘L to wake the screen"):MirrorText(@"Unlock the device to resume");
+        _sleepSymbol.image=[NSImage imageWithSystemSymbolName:_host.status.screenOff?@"moon.zzz":@"lock.fill" accessibilityDescription:nil];
+        _sleepTitle.stringValue=[NSString stringWithFormat:_host.status.screenOff?MirrorText(@"%@ screen is off"):MirrorText(@"%@ is locked"),_host.family];
+        _sleepNote.stringValue=_host.status.screenOff?MirrorText(@"Press ⌘L to wake the screen"):MirrorText(@"Unlock the device to resume");
     }
-    _sleepStack.hidden=!deviceNeedsAttention();
-    mirror.display.contentClip.hidden=deviceNeedsAttention();
+    _sleepStack.hidden=!_host.status.attention;
+    _display->contentClip.hidden=_host.status.attention;
 }

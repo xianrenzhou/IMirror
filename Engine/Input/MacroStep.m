@@ -14,6 +14,8 @@ static NSInteger shortcutForEvent(Event e){
             flags|=modifiers[i%4]; ipbKeyboardSet(&state,0xe0+i,false);
         }
         uint32_t codes[232];
+        // The virtual editor can also assign a standalone modifier explicitly.
+        if(ipbKeyboardEmpty(state)) state=e.keyboardState;
         if(ipbKeyboardUsages(state,codes)!=1) return 0;
         usage=codes[0];
     }
@@ -38,10 +40,16 @@ static CGPoint displayPoint(Event e,int quarter){
     if(isScroll(e.kind)) return CGPointMake(e.pointerX,e.pointerY);
     return ipbRotateUnit(CGPointMake(e.x,e.y),quarter);
 }
+static double sampleProgress(const Event *events,NSUInteger n,NSUInteger i){
+    double span=events[n-1].submit-events[0].submit;
+    return span>0?(events[i].submit-events[0].submit)/span:(n>1?(double)i/(n-1):0);
+}
 
 @implementation IMMacroStep {
     NSData *_samples;
     CGPoint _from,_to;
+    int _sampleQuarter;
+    BOOL _generated;
 }
 + (BOOL)canSendKey:(NSInteger)key {
     return key && IMShortcutValid(key) && !(IMShortcutModifiers(key)&NSEventModifierFlagFunction) &&
@@ -51,11 +59,18 @@ static CGPoint displayPoint(Event e,int quarter){
     return _kind==IMKeys && _duration>0 && _samples.length==sizeof(Event) &&
         ((const Event *)_samples.bytes)->kind==KeyKeyboard;
 }
-- (NSUInteger)count { return (_replacementKey || self.expandKeypad)?2:_samples.length/sizeof(Event); }
+- (NSUInteger)count {
+    if(_generated){
+        // A swipe always reaches its last point while the finger is down.
+        if(_kind==IMTap) return 2;
+        return 2+(NSUInteger)fmin(IMMacroMaxSteps-2,fmax(1,ceil(_duration*60)));
+    }
+    return (_replacementKey || self.expandKeypad)?2:_samples.length/sizeof(Event);
+}
 - (id)copyWithZone:(NSZone *)zone {
     IMMacroStep *s=[[IMMacroStep allocWithZone:zone] init];
     s->_samples=_samples; s->_kind=_kind; s->_originalKey=_originalKey;
-    s->_from=_from; s->_to=_to;
+    s->_from=_from; s->_to=_to; s->_sampleQuarter=_sampleQuarter; s->_generated=_generated;
     s.delay=_delay; s.duration=_duration; s.scrollScale=_scrollScale;
     s.start=_start; s.end=_end; s.replacementKey=_replacementKey;
     return s;
@@ -64,6 +79,7 @@ static CGPoint displayPoint(Event e,int quarter){
     IMMacroStep *s=[self new];
     Event first=events[0],last=events[count-1];
     s->_samples=[NSData dataWithBytes:events length:count*sizeof(Event)];
+    s->_sampleQuarter=q;
     s.delay=first.submit-previous;
     s.duration=last.submit-first.submit;
     s.scrollScale=1;
@@ -88,8 +104,57 @@ static CGPoint displayPoint(Event e,int quarter){
     return s;
 }
 + (IMMacroStep *)tap {
-    Event actions[]={{.kind=Down,.x=.5,.y=.5},{.kind=Up,.x=.5,.y=.5,.submit=.08}};
+    return [self tapAt:CGPointMake(.5,.5)];
+}
++ (instancetype)tapAt:(CGPoint)point {
+    IMMacroStep *s=[self new];
+    s->_generated=YES; s->_kind=IMTap;
+    s.start=point; s.end=point; s.duration=.08; s.scrollScale=1;
+    return s;
+}
++ (instancetype)longPressAt:(CGPoint)point {
+    IMMacroStep *s=[self tapAt:point];
+    s.duration=.65;
+    return s;
+}
++ (instancetype)dragFrom:(CGPoint)start to:(CGPoint)end {
+    IMMacroStep *s=[self tapAt:start];
+    s->_kind=IMDrag; s.end=end; s.duration=.35;
+    return s;
+}
++ (instancetype)keyAtUsage:(uint16_t)usage modifiers:(uint8_t)modifiers {
+    if(usage<4 || usage>0xe7) return nil;
+    IPBKeyboardState state={0};
+    ipbKeyboardSet(&state,usage,true);
+    for(unsigned i=0;i<8;i++) if(modifiers&(1<<i)) ipbKeyboardSet(&state,0xe0+i,true);
+    Event actions[]={{.kind=KeyboardState,.keyboardUsage=usage,.keyboardState=state},
+                     {.kind=KeyboardState,.submit=.08}};
     return [self fromEvents:actions count:2 quarter:0 previous:0];
+}
+// Apply the same endpoint edits in the canvas and in the saved event stream.
+- (CGPoint)editedPoint:(Event)e progress:(double)t {
+    if(_generated){
+        if(_kind==IMTap) return _start;
+        return CGPointMake(_start.x*(1-t)+_end.x*t,_start.y*(1-t)+_end.y*t);
+    }
+    CGPoint p=displayPoint(e,_sampleQuarter);
+    double weight=_kind==IMDrag?t:0;
+    p.x=coordinate(p.x+(_start.x-_from.x)*(1-weight)+(_end.x-_to.x)*weight);
+    p.y=coordinate(p.y+(_start.y-_from.y)*(1-weight)+(_end.y-_to.y)*weight);
+    return p;
+}
+- (NSArray<NSValue *> *)displayPath {
+    if(_kind==IMTap || _kind==IMScroll) return @[[NSValue valueWithPoint:_start]];
+    if(_kind!=IMDrag) return @[];
+    if(_generated) return @[[NSValue valueWithPoint:_start],[NSValue valueWithPoint:_end]];
+    const Event *events=_samples.bytes;
+    NSUInteger n=_samples.length/sizeof(Event);
+    NSMutableArray *path=[NSMutableArray arrayWithCapacity:n];
+    for(NSUInteger i=0;i<n;i++){
+        CGPoint p=[self editedPoint:events[i] progress:sampleProgress(events,n,i)];
+        [path addObject:[NSValue valueWithPoint:p]];
+    }
+    return path;
 }
 + (NSMutableArray<IMMacroStep *> *)stepsForMacro:(IMActionMacro *)macro {
     NSMutableArray *result=[NSMutableArray array];
@@ -134,19 +199,20 @@ static CGPoint displayPoint(Event e,int quarter){
     const Event *events=_samples.bytes;
     NSUInteger n=self.count;
     if(!n) return NO;
-    double span=events[n-1].submit-events[0].submit;
-    BOOL moved=!CGPointEqualToPoint(_start,_from) || (_kind==IMDrag && !CGPointEqualToPoint(_end,_to));
+    BOOL moved=_generated || !CGPointEqualToPoint(_start,_from) || (_kind==IMDrag && !CGPointEqualToPoint(_end,_to));
     for(NSUInteger i=0;i<n;i++){
-        Event e=events[i];
-        double t=span>0?(e.submit-events[0].submit)/span:(n>1?(double)i/(n-1):0);
+        Event e;
+        double t;
+        if(_generated){
+            e=(Event){.kind=i==0?Down:i==n-1?Up:Move};
+            if(_kind==IMTap) t=i;
+            else t=i==n-1?1:(double)i/(n-2);
+        }else{
+            e=events[i]; t=sampleProgress(events,n,i);
+        }
         e.submit=MIN(IMMacroMaxSeconds,at+_duration*t);
-        if(moved && (_kind==IMTap || _kind==IMDrag)){
-            // Offset the original path continuously between the two handles.
-            CGPoint p=displayPoint(e,q);
-            double weight=_kind==IMDrag?t:0;
-            p.x=coordinate(p.x+(_start.x-_from.x)*(1-weight)+(_end.x-_to.x)*weight);
-            p.y=coordinate(p.y+(_start.y-_from.y)*(1-weight)+(_end.y-_to.y)*weight);
-            CGPoint native=ipbRotateUnit(p,-q);
+        if((moved || q!=_sampleQuarter) && (_kind==IMTap || _kind==IMDrag)){
+            CGPoint native=ipbRotateUnit([self editedPoint:e progress:t],-q);
             e.x=native.x; e.y=native.y;
             e.mode=_start.y>=1-BottomEdgeFraction?BottomEdge:Touch; e.edgeQuarter=(-q)&3;
         }

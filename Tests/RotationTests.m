@@ -11,7 +11,7 @@ static int calls;
 static BOOL deviceNeedsAttention(void){return NO;}
 static double nowSec(void){return stamp;}
 static void refreshDisplay(NSString *target){calls++;lastTarget=target;}
-#include "../Engine/UI/Rotation.inc"
+#include "../Engine/Session/Rotation.inc"
 int main(void){ @autoreleasepool {
     mirrorSetFamily(&mirror.device,@"iPad"); mirror.display.info.deviceQuarter=1;
     NSDictionary *locked=@{@"orientation":@{@"currentDeviceOrientationLocked":@YES}};

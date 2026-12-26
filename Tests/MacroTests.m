@@ -61,8 +61,11 @@ static NSEvent *key(unsigned short code,NSString *text,NSEventModifierFlags flag
 @implementation TestMacros
 - (void)present:(NSAlert *)alert completion:(void (^)(NSModalResponse))completion {
     NSGridView *grid=(NSGridView *)alert.accessoryView;
-    if(grid){
-        assert(grid.numberOfRows==4 && grid.frame.size.width>200 && grid.frame.size.height>75);
+    if([alert.accessoryView isKindOfClass:NSTextField.class]){
+        NSTextField *name=(NSTextField *)alert.accessoryView;
+        name.stringValue=name.stringValue.length?@"Renamed":@"Games";
+    }else if(grid){
+        assert(grid.numberOfRows==6 && grid.frame.size.width>200 && grid.frame.size.height>75);
         NSTextField *name=(NSTextField *)[grid cellAtColumnIndex:1 rowIndex:0].contentView;
         name.stringValue=@"Example";
         IMMacroShortcutField *hotkey=(IMMacroShortcutField *)[grid cellAtColumnIndex:1 rowIndex:1].contentView;
@@ -313,7 +316,7 @@ static void checkEditedPlayback(IMMacroStore *store,MirrorView *v,MacroWindow *w
         [editor duplicate:nil]; [editor save:nil];
     };
     [ctl editActions:edit]; w.inspectSheet=nil;
-    // Saving promotes the edited macro to the top of the library.
+    // Saving replaces the edited macro in place.
     NSMenuItem *play=nil;
     for(NSMenuItem *item in macros.itemArray){
         NSMenuItem *candidate=[item.submenu itemWithTitle:@"Play once"];
@@ -380,7 +383,132 @@ static void checkShortcutBadge(IMMacroStore *store,MirrorView *view,IMActionMacr
     puts("Shortcut badge: live toggle, loop, both stop keys, recording, manual playback, device isolation and persistence passed");
 }
 
+static void invoke(NSMenuItem *item){
+    assert(item && item.target && [item.target validateMenuItem:item]);
+    assert([NSApp sendAction:item.action to:item.target from:item]);
+}
+// A generated buffer exercises the real Core Image path without opening a
+// session. No image data is written to the user's Pictures directory.
+static void checkEditorBackground(IMMacroStepEditor *editor,IMMacroCanvas *canvas){
+    NSButton *background=[editor valueForKey:@"background"];
+    int oldQuarter=mirror.display.quarter;
+    CGRect oldRect=mirror.frames.crop.rect;
+    assert(!mirror.frames.screenshot && !canvas.backgroundImage && !background.state);
+    CVPixelBufferRef frame=NULL;
+    assert(CVPixelBufferCreate(NULL,390,844,kCVPixelFormatType_32BGRA,NULL,&frame)==kCVReturnSuccess);
+    CVPixelBufferLockBaseAddress(frame,0);
+    memset(CVPixelBufferGetBaseAddress(frame),0xff,CVPixelBufferGetBytesPerRow(frame)*844);
+    CVPixelBufferUnlockBaseAddress(frame,0);
+    mirror.frames.screenshot=frame; mirror.display.quarter=0;
+    mirror.frames.crop.rect=CGRectMake(0,0,390,844);
+    assert(!canvas.backgroundImage);
+    background.state=NSControlStateValueOn; [editor backgroundChanged:background];
+    assert(canvas.backgroundImage && CGSizeEqualToSize(canvas.backgroundImage.size,canvas.screenSize));
+    background.state=NSControlStateValueOff; [editor backgroundChanged:background];
+    assert(!canvas.backgroundImage);
+    mirror.display.quarter=1;
+    background.state=NSControlStateValueOn; [editor backgroundChanged:background];
+    assert(!canvas.backgroundImage && !background.state);
+    mirror.display.quarter=0; mirror.device.screenOff=YES;
+    background.state=NSControlStateValueOn; [editor backgroundChanged:background];
+    assert(!canvas.backgroundImage && !background.state);
+    mirror.device.screenOff=NO; mirror.frames.screenshot=NULL;
+    mirror.frames.crop.rect=oldRect; mirror.display.quarter=oldQuarter;
+    CVPixelBufferRelease(frame);
+}
+
+static void checkGroupCommands(NSURL *root,MirrorView *view,MacroWindow *w){
+    IMMacroStore *store=[[IMMacroStore alloc] initWithRoot:root device:NSUUID.UUID.UUIDString];
+    mirror.display.info.nativeSize=CGSizeMake(1170,2532);
+    mirror.display.info.pointScale=3;
+    mirror.display.info.deviceQuarter=0;
+    IMActionMacro *tap=[[IMActionMacro alloc] initWithQuarter:0 includeKeys:NO];
+    tap.name=@"Shortcut"; tap.repetitions=0; tap.shortcut=IMShortcut(0,0); tap.jitterRadius=12;
+    tap=[IMMacroStep apply:@[IMMacroStep.tap] toMacro:tap];
+    assert([store save:tap]);
+    TestMacros *ctl=[[TestMacros alloc] initWithStore:store]; mirror.input.macros=ctl;
+    NSMenu *main=[NSMenu new]; [view addControlMenuTo:main];
+    NSMenu *menu=ctl.menu;
+    NSEvent *a=key(0,@"a",0,NO);
+    invoke([menu itemWithTitle:@"New macro group…"]);
+    assert(store.groups.count==1);
+    NSMenu *group=[menu itemWithTitle:@"Games"].submenu;
+    assert([group itemWithTitle:@"Enable this group"].state==NSControlStateValueOn);
+    NSMenu *sub=menu.itemArray.lastObject.submenu;
+    invoke([[sub itemWithTitle:@"Move to group"].submenu itemWithTitle:@"Games"]);
+    assert([store.load.firstObject.groupID isEqual:store.groups.firstObject.identifier]);
+    assert([ctl handleKey:a] && ctl.playing);
+    advance(.01);
+    Event last;
+    [[ctl valueForKey:@"lastContact"] getValue:&last size:sizeof(last)];
+    assert(last.kind==Down && last.fromMacro && [ctl.playing step:0].x==.5);
+    assert(hypot((last.x-.5)*390,(last.y-.5)*844)<=12.00001);
+    invoke([[[view moreMenu] itemWithTitle:@"Macros"].submenu itemWithTitle:@"Enable this group"]);
+    expect("TU");
+    assert(!ctl.playing && !mirror.input.sending.pressed && ![ctl handleKey:a]);
+    group=[menu itemWithTitle:@"Games"].submenu;
+    sub=group.itemArray.lastObject.submenu;
+    NSMenuItem *play=[sub itemWithTitle:@"Play once"];
+    assert(play && ![ctl validateMenuItem:play] && [sub itemWithTitle:@"Enable this macro"].state);
+    [ctl playOnce:play]; assert(!ctl.playing);
+    invoke([sub itemWithTitle:@"Enable this macro"]);
+    invoke([[menu itemWithTitle:@"Games"].submenu itemWithTitle:@"Enable this group"]);
+    assert(![ctl handleKey:a] && !store.load.firstObject.enabled && store.groups.firstObject.enabled);
+    invoke([[menu itemWithTitle:@"Games"].submenu.itemArray.lastObject.submenu itemWithTitle:@"Enable this macro"]);
+    assert([ctl handleKey:a]); advance(.01);
+    invoke([menu itemWithTitle:@"Enable this macro"]); expect("TU");
+    assert(!ctl.playing && ![ctl handleKey:a]);
+    invoke([[menu itemWithTitle:@"Games"].submenu.itemArray.lastObject.submenu itemWithTitle:@"Enable this macro"]);
+    assert([ctl handleKey:a]); advance(.01);
+    invoke([menu itemWithTitle:@"Enable macros"]); expect("TU");
+    assert(!ctl.playing && !store.enabled && ![ctl handleKey:a] && ![ctl handleKey:key(15,@"r",MirrorShiftCmd,NO)]);
+    [ctl startRecording:YES]; assert(!ctl.recording);
+    [view keyDown:a]; mirrorReleaseKeyboard(&mirror.input,NO); expect("KR");
+    // Even with master off, both a blank draft and a saved macro can be edited.
+    w.inspectSheet=^(NSWindow *sheet){
+        IMMacroStepEditor *editor=sheet.windowController;
+        NSButton *save=[editor valueForKey:@"save"];
+        assert(!save.enabled);
+        IMMacroCanvas *canvas=[editor valueForKey:@"canvas"];
+        assert(!canvas.backgroundImage && CGSizeEqualToSize(canvas.screenSize,CGSizeMake(390,844)));
+        checkEditorBackground(editor,canvas);
+        canvas.onInsert(CGPointMake(.2,.3),CGPointZero,NO);
+        assert(save.enabled && canvas.steps.count==1 && canvas.steps.firstObject.kind==IMTap);
+        [editor deleteStep:nil]; assert(!save.enabled && !canvas.steps.count);
+        canvas.onInsert(CGPointMake(.2,.3),CGPointZero,NO);
+        canvas.onInsert(CGPointMake(.3,.8),CGPointMake(.5,.4),YES);
+        canvas.onEdit(1,CGPointMake(.4,.8),CGPointMake(.5,.3));
+        assert(canvas.steps[1].start.x==.4 && canvas.steps[1].end.y==.3);
+        [editor reset:nil]; assert(!canvas.steps.count && !save.enabled);
+        NSSegmentedControl *tools=[editor valueForKey:@"tools"];
+        for(NSInteger i=0;i<4;i++){
+            tools.selectedSegment=i;
+            assert(tools.selectedSegment==i && tools.enabled);
+            assert([NSApp sendAction:tools.action to:tools.target from:tools]);
+            assert(canvas.steps.count==(NSUInteger)i+1);
+        }
+        assert(canvas.steps.count==4 && canvas.steps[1].duration>=.5 && canvas.steps[3].kind==IMKeys);
+        [(IMMacroRadiusControl *)[editor valueForKey:@"radius"] setRadius:9];
+        assert(canvas.jitterRadius==9);
+        [(NSTextField *)[editor valueForKey:@"name"] setStringValue:@"Drawn"];
+        [editor save:nil];
+    };
+    invoke([[menu itemWithTitle:@"Games"].submenu itemWithTitle:@"New virtual macro…"]);
+    w.inspectSheet=nil; expect("");
+    IMActionMacro *drawn=store.load.firstObject;
+    assert(store.load.count==2 && [drawn.name isEqual:@"Drawn"] && drawn.jitterRadius==9);
+    assert([drawn.groupID isEqual:store.groups.firstObject.identifier] && drawn.containsKeys && ![store canPlay:drawn]);
+    invoke([menu itemWithTitle:@"Enable macros"]);
+    invoke([[menu itemWithTitle:@"Games"].submenu itemWithTitle:@"Rename group…"]);
+    invoke([[menu itemWithTitle:@"Renamed"].submenu itemWithTitle:@"Dissolve group…"]);
+    assert(!store.groups.count && store.load.count==2);
+    for(IMActionMacro *m in store.load) assert(!m.groupID && [store canPlay:m]);
+    assert([ctl handleKey:a]); advance(.01); [ctl interrupt]; expect("TU");
+    puts("Group and master switches, held contact release, key pass-through and virtual authoring passed");
+}
+
 int main(void){ @autoreleasepool {
+    mirror.input.services=inputServices();
     [NSApplication sharedApplication];
     NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
     mirror.device.identifier=NSUUID.UUID.UUIDString;
@@ -396,14 +524,16 @@ int main(void){ @autoreleasepool {
         styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:YES];
     w.focused=YES; mirror.window=w; mirror.ready=YES;
     mirror.display.videoSize=CGSizeMake(330,670);
-    MirrorView *v=[[MirrorView alloc] initWithFrame:w.contentView.bounds]; w.contentView=v;
+    MirrorView *v=makeMirrorView(w.contentView.bounds); w.contentView=v;
     TestMacros *ctl=[[TestMacros alloc] initWithStore:store]; mirror.input.macros=ctl;
     NSMenu *menu=[NSMenu new]; [v addControlMenuTo:menu];
     assert([menu itemWithTitle:@"Macros"].submenu==ctl.menu);
     NSEvent *record=key(15,@"r",MirrorShiftCmd,NO),*stop=key(53,@"\033",0,NO);
     NSEvent *f1=key(122,@"\uf704",0,NO);
     assert([v performKeyEquivalent:record] && ctl.recording);
-    assert([[v moreMenu] itemWithTitle:@"Macros"].submenu.numberOfItems==2);
+    NSMenu *recordingMenu=[[v moreMenu] itemWithTitle:@"Macros"].submenu;
+    assert([recordingMenu itemWithTitle:@"Enable macros"].state==NSControlStateValueOn);
+    assert([recordingMenu itemWithTitle:@"Stop and save…"] && [recordingMenu itemWithTitle:@"Discard recording"]);
     for(unsigned i=0;i<2;i++){
         NSEvent *event=[NSEvent mouseEventWithType:i?NSEventTypeLeftMouseUp:NSEventTypeLeftMouseDown
             location:NSMakePoint(165,335) modifierFlags:0 timestamp:nowSec() windowNumber:w.windowNumber
@@ -439,15 +569,15 @@ int main(void){ @autoreleasepool {
     assert(!ctl.playing); expect("TU");
     mirror.display.info.deviceQuarter=0;
     [ctl play:tap times:1]; advance(0);
-    submit(Down,++mirror.input.gesture,1,.2,.2,nowSec());
-    submit(Up,mirror.input.gesture,1,.2,.2,nowSec());
+    mirrorSubmit(&mirror.input,Down,++mirror.input.gesture,1,.2,.2,nowSec());
+    mirrorSubmit(&mirror.input,Up,mirror.input.gesture,1,.2,.2,nowSec());
     expect("TUTU"); assert(!ctl.playing);
     puts("Real menu, simulated tap, F1, repeats, interval, Escape, rotation, manual takeover and focus passed");
     IMActionMacro *wheel=[[IMActionMacro alloc] initWithQuarter:0 includeKeys:YES];
     [wheel capture:(Event){.kind=ScrollPrecise,.mode=Scroll,.pointerValid=YES,.pointerX=.5,.pointerY=.4,
         .scroll={.phase=1,.starts=YES},.submit=1}];
     [wheel capture:(Event){.kind=ScrollEnd,.mode=Scroll,.scroll={.phase=4,.ends=YES},.submit=1.1}];
-    [ctl play:wheel times:0]; advance(.01); releaseAllInput(); expect("PSE");
+    [ctl play:wheel times:0]; advance(.01); mirrorReleaseAll(&mirror.input); expect("PSE");
     IMActionMacro *keys=[[IMActionMacro alloc] initWithQuarter:0 includeKeys:YES];
     Event held={.kind=KeyboardState,.submit=3};
     ipbKeyboardSet(&held.keyboardState,4,true);
@@ -491,7 +621,7 @@ int main(void){ @autoreleasepool {
     assert(!ctl.recording && [ctl.menu itemWithTitle:@"Save recording…"]);
     [ctl discard:nil];
     [ctl startRecording:NO];
-    [v forwardKey:key(0,@"a",0,NO)]; releaseKeyboard(NO);
+    [v forwardKey:key(0,@"a",0,NO)]; mirrorReleaseKeyboard(&mirror.input,NO);
     assert(!ctl.recording.count);
     [ctl discard:nil]; expect("KR");
     IMActionMacro *drag=[[IMActionMacro alloc] initWithQuarter:0 includeKeys:NO];
@@ -513,6 +643,7 @@ int main(void){ @autoreleasepool {
     mirror.route.inputPaused=NO;
     checkTriggers(store,v,tap);
     checkEditedPlayback(store,v,w);
+    checkGroupCommands(root,v,w);
     assert([NSFileManager.defaultManager removeItemAtURL:root error:nil]);
     return 0;
 }}

@@ -3,7 +3,6 @@
 #import "../Engine/Media/AudioPlayer.h"
 #include <stdatomic.h>
 #include <assert.h>
-#define SendDeadlineSeconds 2.0
 #include "../Engine/Input/BoundedSender.h"
 
 #include "../Engine/Session/MirrorSessionState.h"
@@ -34,10 +33,10 @@ int32_t MirrorSetDeviceMediaMute(const void *pad,int32_t muted,double deadline,i
     if(!keyResult) atomic_store(&ipadMuted,muted);
     return keyResult;
 }
-static int sendBounded(ipb_bounded_sender *sender,int (^call)(void)){
+int mirrorSendBounded(MirrorInputState *input,ipb_bounded_sender *sender,int (^call)(void)){
     return ipb_bounded_call(sender,ipb_bounded_now_ns()+2*NSEC_PER_SEC,call,NULL);
 }
-#include "../Engine/Media/DeviceSound.inc"
+#include "../Engine/Session/SoundEvents.inc"
 static void refreshSoundControls(void){assert(NSThread.isMainThread);}
 static void drain(void){
     NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:3];
@@ -59,6 +58,52 @@ static void playWindows(unsigned windows,unsigned audible){
         drain();
     }
 }
+static void testSoundPolicy(void){
+    // Exercise the standalone state machine independently of the adapter.
+    // Direct playback inherits local preferences but never sends media keys.
+    BOOL otherMuted=mirror.sound.muted;
+    NSUserDefaults *prefs=NSUserDefaults.standardUserDefaults;
+    [prefs setBool:YES forKey:@"MirrorMacMuted.TEST-DIRECT"];
+    [prefs setBool:YES forKey:@"MirrorVolumePair.TEST-DIRECT"];
+    [prefs setInteger:95 forKey:@"MirrorPlaybackPercent.TEST-DIRECT"];
+    MirrorSoundState directSound={0};
+    mirrorSoundLoad(&directSound,@"test-direct",mirrorCapabilities(@"iPhone"),true);
+    assert(!directSound.linkKey && !directSound.linked && !directSound.handoff.pending);
+    assert(!mirrorSoundToggleLink(&directSound) && mirrorSoundVolume(&directSound)==0);
+    MirrorSoundAccess access={.ready=true,.direct=true,.now=stamp,.lastUnlocked=stamp};
+    assert(mirrorSoundToggle(&directSound,access)==MirrorSoundLocalChanged && !directSound.muted);
+    assert(mirrorSoundVolume(&directSound)==95 && mirror.sound.muted==otherMuted);
+    assert(mirrorSoundAdjust(&directSound,access,false)==MirrorSoundShowVolume && mirrorSoundVolume(&directSound)==90);
+    mirrorSoundLoad(&directSound,@"test-direct",mirrorCapabilities(@"iPhone"),false);
+    assert(directSound.linked && directSound.handoff.pending && mirrorSoundVolume(&directSound)==90);
+    assert(mirrorSoundToggleLink(&directSound) && !directSound.linked && !directSound.handoff.pending);
+    assert(![prefs boolForKey:directSound.linkKey] && mirrorSoundToggleLink(&directSound));
+    assert(directSound.linked && !directSound.handoff.pending && [prefs boolForKey:directSound.linkKey]);
+    access.direct=false;
+    access.deviceBlocked=true;
+    assert(mirrorSoundToggle(&directSound,access)==MirrorSoundUnlock);
+    access.deviceBlocked=false;
+    assert(mirrorSoundToggle(&directSound,access)==MirrorSoundRestoreDevice);
+    double deadline=stamp+1;
+    mirrorSoundBeginRequest(&directSound,deadline);
+    assert(!mirrorSoundToggleLink(&directSound) && !mirrorSoundCanChange(&directSound,access));
+    assert(mirrorSoundRequestAllowed(&directSound,stamp,deadline));
+    assert(!mirrorSoundRequestAllowed(&directSound,deadline,deadline));
+    mirrorSoundCancelRequest(&directSound);
+    assert(!mirrorSoundRequestAllowed(&directSound,stamp,deadline));
+    assert(mirrorSoundComplete(&directSound,false,false,-62,false)==MirrorSoundNoResponse);
+    assert(!directSound.muted && !directSound.busy);
+    fakeAudio.lastPlayedSignal=stamp;
+    assert(mirrorSoundAutomaticReady(true,stamp) && !mirrorSoundAutomaticReady(true,stamp+.26));
+    mirrorSoundLoad(&directSound,@"test-direct",mirrorCapabilities(@"iPhone"),false);
+    assert(directSound.handoff.pending);
+    mirrorSoundStop(&directSound);
+    assert(!directSound.handoff.pending && mirrorSoundCheckHandoff(&directSound,access)==MirrorSoundIdle);
+    [prefs removeObjectForKey:directSound.muteKey];
+    [prefs removeObjectForKey:directSound.linkKey];
+    [prefs removeObjectForKey:directSound.levelKey];
+    puts("直连本地音量、设备偏好隔离、取消发送和关闭联动等待通过");
+}
 int main(void){@autoreleasepool{
     mirrorSetFamily(&mirror.device,@"iPad"); mirror.device.identifier=@"test-a"; mirror.ready=YES; mirror.input.handle=&mirror.input.buttons;
     mirror.input.group=dispatch_group_create();
@@ -74,7 +119,7 @@ int main(void){@autoreleasepool{
     [prefs setInteger:3 forKey:@"MirrorAudioRoute.TEST-A"];
     mirror.device.lastUnlocked=stamp;
     loadSoundPreferences();
-    assert(!mirror.sound.muted && !atomic_load(&ipadMuted));
+    assert(canChangeSound() && !mirror.sound.muted && !atomic_load(&ipadMuted));
     toggleMacPlayback(); drain();
     assert(mirror.sound.muted && !atomic_load(&ipadMuted) && !taps);
     assert(![prefs objectForKey:@"MirrorAudioRoute.TEST-A"]);
@@ -146,13 +191,13 @@ int main(void){@autoreleasepool{
     [prefs removeObjectForKey:@"MirrorPlaybackPercent.TEST-PHONE"];
     [prefs setBool:YES forKey:@"MutePadAudio"];
     loadSoundPreferences(); drain();
-    assert(!mayToggleDeviceSound() && !mirror.sound.linked && mirror.sound.muted && taps==6);
+    assert(!mirrorSoundCanSend(&mirror.sound,soundAccess()) && !mirror.sound.linked && mirror.sound.muted && taps==6);
     assert([mirror.sound.linkKey isEqual:@"MirrorVolumePair.TEST-PHONE"]);
     toggleMacPlayback(); drain();
     assert(!mirror.sound.muted && taps==6 && [prefs boolForKey:@"MutePadAudio"]);
     [prefs setBool:YES forKey:mirror.sound.linkKey];
     loadSoundPreferences(); drain();
-    assert(mayToggleDeviceSound() && !mirror.sound.muted && taps==6);
+    assert(mirrorSoundCanSend(&mirror.sound,soundAccess()) && !mirror.sound.muted && taps==6);
     toggleMacPlayback(); drain();
     assert(mirror.sound.muted && !ipadMuted && taps==7);
     locked=true; toggleMacPlayback(); locked=false;
@@ -220,6 +265,7 @@ int main(void){@autoreleasepool{
         }
         systemOn=true;
     }
+    testSoundPolicy();
     [prefs removeObjectForKey:@"MirrorMacMuted.TEST-PHONE"];
     [prefs removeObjectForKey:@"MirrorVolumePair.TEST-PHONE"];
     [prefs removeObjectForKey:@"MirrorPlaybackPercent.TEST-PHONE"];

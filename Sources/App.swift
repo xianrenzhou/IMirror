@@ -11,8 +11,8 @@ struct Main {
         app.setActivationPolicy(.regular)
         app.delegate = delegate
         app.run()
-        guard let session = delegate.selection else { return }
-        let (code, next) = session.run(with: delegate)
+        guard let session = delegate.coordinator.selection else { return }
+        let (code, next) = session.run(events: delegate)
         // The session delegate intercepts Quit to drain its input. It no
         // longer owns the application when a disconnection alert is visible.
         app.delegate = delegate

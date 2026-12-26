@@ -20,7 +20,7 @@
 
 ## 现有连接为何会短暂出声
 
-[MediaNegotiation.inc](../Engine/Media/MediaNegotiation.inc) 请求系统音频流。[DeviceSound.inc](../Engine/Media/DeviceSound.inc) 等 Mac 能播放、设备已解锁且连续检测到声音后，才通过 [ButtonController.swift](../Sources/Input/ButtonController.swift) 发出音量和静音按键。此时设备已经开始播放。缩短检测时间只能缩短这段间隔。即使采用系统路由，若连接前手机已经在播放，切换完成前仍可能听到手机声音。应分别验收「先连接再播放」和「播放中连接」。
+[MediaNegotiation.inc](../Engine/Media/MediaNegotiation.inc) 请求系统音频流。[DeviceSound.m](../Engine/Media/DeviceSound.m) 等 Mac 能播放、设备已解锁且连续检测到声音后，才通过 [ButtonController.swift](../Sources/Input/ButtonController.swift) 发出音量和静音按键。此时设备已经开始播放。缩短检测时间只能缩短这段间隔。即使采用系统路由，若连接前手机已经在播放，切换完成前仍可能听到手机声音。应分别验收「先连接再播放」和「播放中连接」。
 
 | 路径 | 已验证的结果 | 限制 |
 | --- | --- | --- |

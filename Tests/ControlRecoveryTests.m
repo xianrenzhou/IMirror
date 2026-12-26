@@ -45,6 +45,7 @@ static void pumpUntil(BOOL (^done)(void)){
 }
 
 int main(int argc,char **argv){ @autoreleasepool {
+    mirror.input.services=inputServices();
     // A static screen, a silent audio track and no audio track are distinct.
     MirrorControlHealth live={0},quiet={0},lost={0};
     for(unsigned n=0;n<24;n++){

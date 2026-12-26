@@ -16,6 +16,8 @@ void MirrorTunnelRemoved(NSString *identifier);
 void MirrorUpdateTransport(NSString *identifier, MirrorTransport transport, BOOL sameTunnel);
 uint32_t MirrorReadWiFiIPv4(int fd);
 uint64_t MirrorUSBGeneration(void);
-int32_t MirrorRequestedVideoMbps(void);
-int MirrorRun(MirrorInitialDisplay *initial, NSString *interface, NSString *host, NSString *peer, NSString *displayName, NSString *family, MirrorTransport transport, BOOL compatibleVideo, int32_t videoMbps, const void *input, void (^choose)(NSWindow *, BOOL));
+// Both fields cross the Swift boundary together. No session data has to be
+// queried after shutdown to determine the next launch.
+typedef struct { int code; int32_t requestedMbps; } MirrorRunResult;
+MirrorRunResult MirrorRun(MirrorInitialDisplay *initial, NSString *interface, NSString *host, NSString *peer, NSString *displayName, NSString *family, MirrorTransport transport, BOOL compatibleVideo, int32_t videoMbps, const void *input, void (^choose)(NSWindow *, BOOL));
 NS_ASSUME_NONNULL_END
