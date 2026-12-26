@@ -4,9 +4,14 @@
 
 在 Mac 上用鼠标、触控板和键盘操作 iPhone 与 iPad。可以用 USB 或同一局域网连接同一台设备，也可以给不同设备各开一个窗口。移动设备上无需安装配套 App。
 
-**IMirror 4.9.0** 支持宏组、虚拟宏编辑和无线自适应缓冲。隔空播放直连需[单独构建接收器](Extras/DirectReceiver/README.md)。
+**IMirror 4.9.0** 支持宏组、虚拟宏编辑和无线自适应缓冲。两个版本使用同一应用名称和设置，任选一个安装即可。
 
-**[下载 IMirror](https://github.com/xianrenzhou/IMirror/releases)** · [更新记录](CHANGELOG.md) · [本地构建](#本地构建)
+| 下载 Apple 芯片版 | 连接方式 | SHA-256 |
+| --- | --- | --- |
+| [标准版](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/IMirror-4.9.0.zip) | USB、标准 Wi-Fi | [校验值](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/SHA256SUMS) |
+| [AWDL 直连版](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/IMirror-4.9.0-AWDL.zip) | USB、标准 Wi-Fi、隔空播放直连 | [校验值](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/SHA256SUMS-AWDL) |
+
+[所有版本](https://github.com/xianrenzhou/IMirror/releases) · [更新记录](CHANGELOG.md) · [本地构建](#本地构建)
 
 [![IMirror 中文演示，连接 iPad、同时控制两台设备、从 USB 切到 Wi-Fi、调整码率并在备忘录中输入](docs/media/IMirror-zh.webp)](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-zh.mp4)
 
@@ -24,7 +29,7 @@
 
 ## 安装和语言
 
-从同一版本的发布页下载 ZIP 安装包和 `SHA256SUMS`，在下载目录运行 `shasum -a 256 -c SHA256SUMS` 验证。解压后将 IMirror 拖入「应用程序」。更新前请关闭所有镜像窗口。应用使用本机临时签名，未经 Apple 公证。也可以从源码构建。
+可在终端输入 `shasum -a 256`，加一个空格，再把下载的 ZIP 拖入终端并按回车。将结果与上表校验文件中同名文件的值对照。解压后将 IMirror 拖入「应用程序」。更新前请关闭所有镜像窗口。应用使用本机临时签名，未经 Apple 公证。
 
 IMirror 启动时按 macOS 的语言偏好显示简体中文、繁体中文或英文。要单独指定语言，请在「系统设置 → 通用 → 语言与地区 → 应用程序」中添加 IMirror 并选择语言，再退出并重新打开所有镜像窗口。移动设备的语言保持不变。
 
@@ -38,9 +43,13 @@ IMirror 启动时按 macOS 的语言偏好显示简体中文、繁体中文或�
 
 设备地址和窗口偏好保存在 Mac 上。主动复制、粘贴及部分 iPhone 输入会使用剪贴板。敏感信息请直接在设备上输入。锁定设备后需由本人解锁。
 
-## 隔空播放直连（可选构建）
+## 隔空播放直连（AWDL）
 
-标准 Wi-Fi 仍是默认模式。要在本机试用直连，请按[接收器构建说明](Extras/DirectReceiver/README.md)准备依赖，运行 `IMIRROR_AIRPLAY=1 ./build.sh`。默认构建和标准安装包均不含该接收器。
+直连版已内置独立接收器，默认仍使用标准 Wi-Fi。标准版不含接收器。
+
+[接收器对应源码与重建脚本](https://github.com/xianrenzhou/IMirror/releases/download/v4.9.0/IMirror-4.9.0-AWDL-Receiver-Source.tar.gz) · [构建说明](Extras/DirectReceiver/README.md) · [上游声明](https://github.com/FDH2/UxPlay/blob/026f9ba0a59d41002958e32f594c50d4be12c687/README.md#disclaimer)
+
+接收器采用 GPL-3.0-only，主程序的 MITNC-1.0 条款不适用于接收器及其依赖。UxPlay 上游提示，其使用的第三方 FairPlay 库法律地位尚不明确。
 
 1. 保持两端在同一局域网，按上面的步骤完成配对。在「控制 → 无线模式」选择「隔空播放直连 (AWDL)」。IMirror 按设备记住选择，切换无线模式会重新连接。
 2. 在设备上打开「控制中心 → 屏幕镜像」，选择窗口中显示的 IMirror 和四位编号。首次连接需要配对。确认设备上的验证码输入框已打开且为空后，在 Mac 上点「自动填入验证码」，或用下方数字键手动输入。
