@@ -34,7 +34,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>© 2026 xianrenzhou · IMirror (MIT) · Includes code from ipb (MIT)</string>
+	<string>© 2026 xianrenzhou · IMirror (MITNC-1.0) · Includes code from ipb (MIT)</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Find your paired iPhone or iPad on the local network for wireless mirroring.</string>
 	<key>NSPrincipalClass</key>

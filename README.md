@@ -4,9 +4,9 @@
 
 在 Mac 上用鼠标、触控板和键盘操作 iPhone 与 iPad。可以用 USB 或同一局域网连接同一台设备，也可以给不同设备各开一个窗口。移动设备上无需安装配套 App。
 
-当前源码为 **4.9.0**。下方安装包为 4.2.0。要使用宏组、虚拟宏编辑和无线自适应缓冲，请按[本地构建](#本地构建)说明编译。隔空播放直连需[单独启用](Extras/DirectReceiver/README.md)。
+**IMirror 4.9.0** 支持宏组、虚拟宏编辑和无线自适应缓冲。隔空播放直连需[单独构建接收器](Extras/DirectReceiver/README.md)。
 
-**[下载 IMirror 4.2.0](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-4.2.0.zip)**　[所有版本](https://github.com/xianrenzhou/IMirror/releases)　[校验值](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/SHA256SUMS)
+**[下载 IMirror](https://github.com/xianrenzhou/IMirror/releases)** · [更新记录](CHANGELOG.md) · [本地构建](#本地构建)
 
 [![IMirror 中文演示，连接 iPad、同时控制两台设备、从 USB 切到 Wi-Fi、调整码率并在备忘录中输入](docs/media/IMirror-zh.webp)](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-zh.mp4)
 
@@ -24,7 +24,7 @@
 
 ## 安装和语言
 
-下载 `IMirror-4.2.0.zip`，解压后将 IMirror 拖入「应用程序」。更新前请关闭所有镜像窗口。应用使用本机临时签名，未经 Apple 公证。也可以从源码构建。
+从同一版本的发布页下载 ZIP 安装包和 `SHA256SUMS`，在下载目录运行 `shasum -a 256 -c SHA256SUMS` 验证。解压后将 IMirror 拖入「应用程序」。更新前请关闭所有镜像窗口。应用使用本机临时签名，未经 Apple 公证。也可以从源码构建。
 
 IMirror 启动时按 macOS 的语言偏好显示简体中文、繁体中文或英文。要单独指定语言，请在「系统设置 → 通用 → 语言与地区 → 应用程序」中添加 IMirror 并选择语言，再退出并重新打开所有镜像窗口。移动设备的语言保持不变。
 
@@ -38,9 +38,9 @@ IMirror 启动时按 macOS 的语言偏好显示简体中文、繁体中文或�
 
 设备地址和窗口偏好保存在 Mac 上。主动复制、粘贴及部分 iPhone 输入会使用剪贴板。敏感信息请直接在设备上输入。锁定设备后需由本人解锁。
 
-## 隔空播放直连（4.8.1，可选构建）
+## 隔空播放直连（可选构建）
 
-标准 Wi-Fi 仍是默认模式。要在本机试用直连，请按[接收器构建说明](Extras/DirectReceiver/README.md)准备依赖，运行 `IMIRROR_AIRPLAY=1 ./build.sh`。默认构建及上方的 4.2.0 下载包均不含该接收器。
+标准 Wi-Fi 仍是默认模式。要在本机试用直连，请按[接收器构建说明](Extras/DirectReceiver/README.md)准备依赖，运行 `IMIRROR_AIRPLAY=1 ./build.sh`。默认构建和标准安装包均不含该接收器。
 
 1. 保持两端在同一局域网，按上面的步骤完成配对。在「控制 → 无线模式」选择「隔空播放直连 (AWDL)」。IMirror 按设备记住选择，切换无线模式会重新连接。
 2. 在设备上打开「控制中心 → 屏幕镜像」，选择窗口中显示的 IMirror 和四位编号。首次连接需要配对。确认设备上的验证码输入框已打开且为空后，在 Mac 上点「自动填入验证码」，或用下方数字键手动输入。
@@ -52,7 +52,7 @@ IMirror 按设备保留接收器名称，将接收器身份和已验证的设备
 
 部分 App 只向 Mac 投放视频，控件仍在 iPhone 或 iPad 上。检测到画面比例切到独立视频时，IMirror 会显示一次「APP 未适配完整镜像」提示，不打断播放。两边画面不同步时，请在设备上控制播放，或通过「控制 → 无线模式 → 标准 Wi-Fi」恢复完整界面。避免在视频上盲点或回放宏。
 
-## 操作宏（4.7.0）
+## 操作宏
 
 在 Mac 菜单栏打开 **操作宏**。每台设备分别保存宏和开关。取消勾选「启用操作宏」会停止录制或回放，仍可整理和编辑。选择「新建宏组…」后，在已有宏下选择「移至宏组」。组和单个宏都有独立开关，关闭整组会保留各成员的原设置。解散组会把成员移到「未分组」。
 

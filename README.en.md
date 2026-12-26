@@ -4,9 +4,9 @@
 
 Control your iPhone and iPad from a Mac with a mouse, trackpad and keyboard. Connect over USB or Wi-Fi, or open a separate window for each device. You don’t need to install an app on the phone or tablet.
 
-The source is at **4.9.0**. The download below is 4.2.0. [Build locally](#build-locally) for macro groups, the virtual macro editor and adaptive Wi-Fi buffering. AirPlay Direct requires the [optional receiver](Extras/DirectReceiver/README.md).
+**IMirror 4.9.0** adds macro groups, a visual macro editor and adaptive Wi-Fi buffering. AirPlay Direct requires the [optional receiver](Extras/DirectReceiver/README.md).
 
-**[Download IMirror 4.2.0](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-4.2.0.zip)**　[All releases](https://github.com/xianrenzhou/IMirror/releases)　[Checksums](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/SHA256SUMS)
+**[Download IMirror](https://github.com/xianrenzhou/IMirror/releases)** · [Changelog](CHANGELOG.md) · [Build locally](#build-locally)
 
 [![IMirror demo showing two devices, the switch from USB to Wi-Fi, bitrate selection and typing in Notes](docs/media/IMirror-en.webp)](https://github.com/xianrenzhou/IMirror/releases/download/v4.2.0/IMirror-en.mp4)
 
@@ -24,7 +24,7 @@ The two-device view combines recordings from real devices. The wait after unplug
 
 ## Installation and language
 
-Download `IMirror-4.2.0.zip`, unzip it and drag IMirror to Applications. Close all mirror windows before updating. The app is ad hoc signed and has not been notarized by Apple. You can also build it locally.
+Download the ZIP and `SHA256SUMS` from the same release. Run `shasum -a 256 -c SHA256SUMS` in the download directory to verify the archive. Unzip it and drag IMirror to Applications. Close all mirror windows before updating. The app is ad hoc signed and has not been notarized by Apple. You can also build it locally.
 
 IMirror follows your macOS language preferences at launch. It supports English, Simplified Chinese and Traditional Chinese. To choose a language just for IMirror, add it under **System Settings → General → Language & Region → Applications**, select the language, then quit and reopen all IMirror windows. This leaves the language on your iPhone or iPad unchanged.
 
@@ -38,9 +38,9 @@ IMirror follows your macOS language preferences at launch. It supports English, 
 
 Device addresses and window preferences stay on your Mac. Copy, paste and some iPhone text input use the clipboard. Enter sensitive information directly on your device. If it locks, unlock it there to resume.
 
-## AirPlay Direct (4.8.1, optional build)
+## AirPlay Direct (optional build)
 
-Standard Wi-Fi remains the default. To try the direct receiver locally, install the [receiver dependencies](Extras/DirectReceiver/README.md) and run `IMIRROR_AIRPLAY=1 ./build.sh`. The default build and the 4.2.0 download above omit the receiver.
+Standard Wi-Fi remains the default. To try the direct receiver locally, install the [receiver dependencies](Extras/DirectReceiver/README.md) and run `IMIRROR_AIRPLAY=1 ./build.sh`. The default build and the standard download omit the receiver.
 
 1. Keep both devices on the same LAN and complete the pairing steps above. Choose **Controls → Wireless Mode → AirPlay Direct (AWDL)**. IMirror remembers the choice per device. Switching wireless modes reconnects the session.
 2. On the device, open **Control Center → Screen Mirroring** and select IMirror with the four digits shown in the window. On first pairing, check that the code field is visible and empty on your device. Click **Autofill Code** on your Mac or use the keypad below it.
@@ -52,7 +52,7 @@ AirPlay Direct requests a 16:9 external display. The window follows the incoming
 
 Some players send only video to the Mac and keep playback controls on the device. When IMirror detects this change in aspect ratio, it shows a brief notice without interrupting playback. If the two screens differ, control playback on the device or choose **Controls → Wireless Mode → Standard Wi-Fi** to see the full interface. Avoid clicking blindly or running macros on the video.
 
-## Macros (4.7.0)
+## Macros
 
 Open **Macros** in the Mac menu bar. Each device keeps its own library and switches. Turn off **Enable macros** to stop recording and playback while keeping the editors available. Choose **New macro group…** and use **Move to group** on any saved macro. Each group and each macro has its own switch. Disabling a group preserves its members’ settings. Dissolving a group moves them to **Ungrouped**.
 
